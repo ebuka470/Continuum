@@ -12,6 +12,7 @@ import { contextRoutes } from './routes/context.js';
 import { driftRoutes } from './routes/drift.js';
 import { historyRoutes } from './routes/history.js';
 import { projectStateRoutes } from './routes/project-state.js';
+import { testHarnessRoutes } from './routes/test-harness.js';
 
 export function buildServer() {
   const app = Fastify({
@@ -26,6 +27,7 @@ export function buildServer() {
   app.decorateRequest('auth', null);
 
   app.register(healthRoutes);
+  app.register(testHarnessRoutes);
   app.register(async (protectedApp) => {
     protectedApp.addHook('preHandler', authPreHandler);
     protectedApp.register(workspaceRoutes);
