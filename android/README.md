@@ -13,7 +13,7 @@ The first Android companion milestone is a native Kotlin app using platform view
 ## Privacy
 - No accessibility service, background screen reading, or automatic conversation scraping.
 - Shared text is only prefilled for review. It is uploaded only after the user taps Save and confirms.
-- Access tokens remain in memory and are not written to disk. Signing out clears the in-memory token; restarting the process requires signing in again.
+- Access and refresh tokens remain in memory and are not written to disk. The app refreshes an expired access token during the active process. Signing out clears both; restarting the process requires signing in again.
 - The extension/API use only the Supabase publishable key. Never use a service-role key in a client app.
 - The server stores a content hash and extracted structured candidates, not raw captured text.
 
