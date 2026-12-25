@@ -21,7 +21,10 @@ export function buildServer() {
   });
 
   app.register(helmet);
-  app.register(cors, { origin: config.corsOrigins, credentials: true });
+  app.register(cors, {
+    origin: [...config.corsOrigins, /^chrome-extension:\/\/[a-p]{32}$/],
+    credentials: true
+  });
   app.register(rateLimit, { max: 120, timeWindow: '1 minute' });
   app.decorateRequest('auth', null);
 
