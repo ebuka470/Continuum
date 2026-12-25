@@ -51,10 +51,73 @@ async function loadWorkspaces() {
   else status("Connected. Choose a workspace and review any capture before saving.");
 }
 
+
+async function loadCandidates() {
+  const workspaceId = $("workspace").value;
+  const list = $("candidate-list");
+  list.replaceChildren();
+  if (!workspaceId) {
+    const note = document.createElement("p");
+    note.className = "hint";
+    note.textContent = "Choose a workspace to review candidates.";
+    list.append(note);
+    return;
+  }
+  const result = await api(`/api/workspaces/${encodeURIComponent(workspaceId)}/candidates`);
+  if (!result.candidates?.length) {
+    const note = document.createElement("p");
+    note.className = "hint";
+    note.textContent = "No pending candidates. Save a capture to extract suggestions.";
+    list.append(note);
+    return;
+  }
+  for (const candidate of result.candidates) {
+    const card = document.createElement("article");
+    card.className = "candidate";
+    const title = document.createElement("h3");
+    title.textContent = candidate.title || "Untitled suggestion";
+    const description = document.createElement("p");
+    description.textContent = candidate.description || "No additional detail.";
+    const meta = document.createElement("p");
+    meta.className = "hint";
+    meta.textContent = `Category: ${candidate.category || "general"} · Status: pending`;
+    const actions = document.createElement("div");
+    actions.className = "candidate-actions";
+    const promote = document.createElement("button");
+    promote.className = "secondary";
+    promote.type = "button";
+    promote.textContent = "Create proposed decision";
+    promote.addEventListener("click", async () => {
+      promote.disabled = true;
+      try {
+        await api(`/api/candidates/${encodeURIComponent(candidate.id)}/accept`, {method:"POST",body:"{}"});
+        status("Created as a proposed decision. It is not confirmed; confirm it in Continuum when ready.");
+        await loadCandidates();
+      } catch (error) { status(error.message, true); promote.disabled = false; }
+    });
+    const dismiss = document.createElement("button");
+    dismiss.className = "quiet";
+    dismiss.type = "button";
+    dismiss.textContent = "Dismiss";
+    dismiss.addEventListener("click", async () => {
+      dismiss.disabled = true;
+      try {
+        await api(`/api/candidates/${encodeURIComponent(candidate.id)}/dismiss`, {method:"POST",body:"{}"});
+        status("Candidate dismissed.");
+        await loadCandidates();
+      } catch (error) { status(error.message, true); dismiss.disabled = false; }
+    });
+    actions.append(promote, dismiss);
+    card.append(title, description, meta, actions);
+    list.append(card);
+  }
+}
+
 async function showSignedIn() {
   $("login-panel").hidden = true;
   $("workspace-panel").hidden = false;
   await loadWorkspaces();
+  if ($("workspace").value) await loadCandidates();
 }
 
 $("login-form").addEventListener("submit", async (event) => {
@@ -95,6 +158,9 @@ $("capture-selection").addEventListener("click", async () => {
   } catch (error) { status(error.message, true); }
 });
 
+$("workspace").addEventListener("change", async () => { try { await loadCandidates(); } catch (error) { status(error.message, true); } });
+$("refresh-candidates").addEventListener("click", async () => { try { await loadCandidates(); status("Candidate list refreshed."); } catch (error) { status(error.message, true); } });
+
 $("capture-text").addEventListener("input", () => {
   $("capture-count").textContent = $("capture-text").value ? `${$("capture-text").value.length.toLocaleString()} characters` : "Nothing captured";
 });
@@ -114,7 +180,8 @@ $("save-capture").addEventListener("click", async () => {
     });
     $("capture-text").value = "";
     $("capture-count").textContent = "Nothing captured";
-    status(`Saved. ${result.candidate_count || 0} decision candidate(s) found. Review them in Continuum before accepting.`);
+    status(`Saved. ${result.candidate_count || 0} candidate(s) found. Review each suggestion below.`);
+    await loadCandidates();
   } catch (error) { status(error.message, true); }
   finally { $("save-capture").disabled = false; }
 });
