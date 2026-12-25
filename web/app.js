@@ -71,7 +71,11 @@ async function api(path, options = {}, retried = false) {
     return api(path, options, true);
   }
   const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.message || data.error || "Request failed (" + response.status + ")");
+  if (!response.ok) {
+    const detail = data.message || data.msg || data.error_description || data.error || data.code;
+    const message = typeof detail === "string" ? detail : "Request failed (" + response.status + ")";
+    throw new Error(message);
+  }
   return data;
 }
 async function signIn(email, password) {
