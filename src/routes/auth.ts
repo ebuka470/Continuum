@@ -15,7 +15,7 @@ const signInSchema = z.object({
 
 async function proxyAuth(path: 'signup' | 'token', body: Record<string, string>, reply: FastifyReply) {
   try {
-    const response = await fetch(new URL('/auth/v1/' + path, config.SUPABASE_URL), {
+    const response = await fetch(new URL('/auth/v1/' + path + (path === 'token' ? '?grant_type=password' : ''), config.SUPABASE_URL), {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -44,6 +44,6 @@ export async function publicAuthRoutes(app: FastifyInstance) {
   app.post('/api/auth/signin', async (request, reply) => {
     const parsed = signInSchema.safeParse(request.body);
     if (!parsed.success) return reply.code(400).send({ error: 'validation_error', message: 'Enter a valid email and password.' });
-    return proxyAuth('token', { ...parsed.data, grant_type: 'password' }, reply);
+    return proxyAuth('token', parsed.data, reply);
   });
 }
