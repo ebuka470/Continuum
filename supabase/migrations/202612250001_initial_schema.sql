@@ -316,6 +316,11 @@ begin
   if old.status = 'superseded' then
     raise exception 'Superseded decisions are immutable';
   end if;
+  if new.status = 'superseded' and not exists (
+    select 1 from public.decisions successor where successor.previous_decision_id = old.id
+  ) then
+    raise exception 'A confirmed decision can only be superseded by a linked successor';
+  end if;
   if new.status = 'confirmed' and old.status <> 'confirmed' then
     new.confirmed_by := (select auth.uid());
     new.confirmed_at := now();
@@ -443,3 +448,41 @@ revoke all on function public.supersede_decision(uuid,text,text,text,text,text) 
 grant execute on function public.supersede_decision(uuid,text,text,text,text,text) to authenticated;
 
 -- Keep Data API exposure explicit and least-privilege; RLS remains the row boundary.
+
+
+-- Accepting an extracted candidate and creating its proposed decision is atomic.
+create or replace function public.accept_decision_candidate(target_candidate_id uuid)
+returns uuid
+language plpgsql
+set search_path = ''
+as $$
+declare candidate_row public.decision_candidates%rowtype;
+declare created_decision_id uuid;
+begin
+  select * into candidate_row from public.decision_candidates
+  where id = target_candidate_id for update;
+  if not found then raise exception 'Candidate not found' using errcode = 'P0002'; end if;
+  if not private.can_edit_workspace(candidate_row.workspace_id) then
+    raise exception 'Not permitted to edit this workspace' using errcode = '42501';
+  end if;
+  if candidate_row.status <> 'pending' then
+    raise exception 'Candidate has already been reviewed' using errcode = '23514';
+  end if;
+
+  insert into public.decisions(
+    workspace_id, title, description, category, status, source_platform,
+    created_by, reason, confidence
+  ) values (
+    candidate_row.workspace_id, candidate_row.title, candidate_row.description,
+    candidate_row.category, 'proposed', candidate_row.source_platform,
+    (select auth.uid()), candidate_row.reason, candidate_row.confidence
+  ) returning id into created_decision_id;
+
+  update public.decision_candidates
+  set status = 'accepted', reviewed_by = (select auth.uid()), reviewed_at = now()
+  where id = candidate_row.id;
+  return created_decision_id;
+end;
+$$;
+revoke all on function public.accept_decision_candidate(uuid) from public;
+grant execute on function public.accept_decision_candidate(uuid) to authenticated;
