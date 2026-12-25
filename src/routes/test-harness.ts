@@ -3,7 +3,7 @@ import type { FastifyInstance } from 'fastify';
 export async function testHarnessRoutes(app: FastifyInstance) {
   app.get('/_phase1-test', async (_request, reply) => {
     reply.header('cache-control', 'no-store');
-    reply.header('content-security-policy', \"default-src 'self'; script-src 'self' https://esm.sh; connect-src 'self' https://zvpnedbwvgdscoxnsqtu.supabase.co; style-src 'self' 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'\");
+    reply.header('content-security-policy', \"default-src 'self'; script-src 'self' 'unsafe-inline' https://esm.sh; connect-src 'self' https://zvpnedbwvgdscoxnsqtu.supabase.co; style-src 'self' 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'\");
     reply.type('text/html; charset=utf-8');
     return `<!doctype html>
 <html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>Continuum Phase 1 test</title>
