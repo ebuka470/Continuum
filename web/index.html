@@ -35,22 +35,14 @@
       </header>
 
       <section id="login-view" class="login-layout">
-        <div class="intro">
-          <p class="eyebrow">KEEP THE THREAD. KEEP THE DECISIONS.</p>
-          <h2>Pick up where the work left off.</h2>
-          <p>Continuum keeps confirmed decisions, constraints, rejected paths and open questions together, so every AI assistant starts with the same project reality.</p>
-          <ul><li>Your project state stays structured</li><li>Suggestions never become decisions without your approval</li><li>You choose what context gets shared</li></ul>
-        </div>
-        <form id="login-form" class="panel login-card">
-          <h2>Sign in</h2><p class="muted">Use your Continuum account.</p>
-          <label>Email address<input id="email" type="email" autocomplete="username" required></label>
-          <label>Password<input id="password" type="password" autocomplete="current-password" required></label>
-          <button type="submit" class="primary">Sign in</button>
-          <p id="login-error" class="error" role="alert"></p>
-        </form>
-      </section>
+  <div class="intro"><p class="eyebrow">CONTINUITY FOR IMPORTANT WORK</p><h2>One clear project state. Every AI conversation.</h2><p>Keep decisions, constraints and next steps together. Share only the context you choose, whenever you switch assistants.</p><div class="trust-line"><span>Private by design</span><span>Human-approved decisions</span><span>No automatic capture</span></div></div>
+  <div class="auth-card"><div class="auth-tabs" role="tablist" aria-label="Account access"><button id="signin-tab" class="auth-tab active" type="button" aria-selected="true">Sign in</button><button id="signup-tab" class="auth-tab" type="button" aria-selected="false">Create account</button></div>
+    <form id="login-form" class="login-card"><h2 id="auth-title">Welcome back</h2><p id="auth-subtitle" class="muted">Sign in to continue to your workspace.</p><label>Email address<input id="email" type="email" autocomplete="email" placeholder="you@example.com" required></label><label>Password<input id="password" type="password" autocomplete="current-password" minlength="8" placeholder="At least 8 characters" required></label><button id="auth-submit" type="submit" class="primary">Sign in</button><p id="login-error" class="error" role="alert"></p><p id="auth-footnote" class="auth-footnote">New to Continuum? <button id="switch-signup" class="inline-link" type="button">Create an account</button></p></form>
+  </div>
+</section>
+<section id="app-view" hidden>
+  <section id="onboarding-view" class="panel onboarding-card" hidden><p class="eyebrow">GET STARTED</p><h2>Create your first workspace</h2><p class="muted">A workspace holds one project’s decisions, constraints and progress. You can add more later.</p><form id="first-workspace-form" class="onboarding-form"><label>Workspace name<input id="first-workspace-name" required maxlength="120" placeholder="e.g. Product launch"></label><label>What are you working towards? <span class="optional">Optional</span><textarea id="first-workspace-goal" rows="3" maxlength="2000" placeholder="A short description of the project’s goal"></textarea></label><button class="primary" type="submit">Create workspace</button></form></section>
 
-      <section id="app-view" hidden>
         <section id="overview" class="overview-grid">
           <div class="welcome-card"><div><p class="eyebrow">ACTIVE WORKSPACE</p><h2 id="workspace-name">—</h2><p id="workspace-goal" class="muted">Your project goal will appear here.</p></div><div class="version" id="state-version">STATE V—</div></div>
           <div class="stat-card"><span>Confirmed decisions</span><strong id="stat-confirmed">0</strong><small>Authoritative project choices</small></div>
