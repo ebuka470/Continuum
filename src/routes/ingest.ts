@@ -73,7 +73,7 @@ export async function ingestRoutes(app: FastifyInstance) {
       return reply.code(201).send({
         ingestion_event_id: event.id, candidate_count: candidates?.length ?? 0,
         candidates, drift_alerts: alerts, raw_content_retained: false,
-        extraction_configured: Boolean(config.OPENAI_API_KEY)
+        extraction_configured: Boolean(config.GEMINI_API_KEY)
       });
     } catch (error) {
       await client.from('ingestion_events').update({
