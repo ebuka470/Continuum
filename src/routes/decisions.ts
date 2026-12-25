@@ -8,9 +8,19 @@ export async function decisionRoutes(app: FastifyInstance) {
     const body = decisionCreateSchema.safeParse(request.body);
     if (!params.success || !body.success) return reply.code(400).send({ error: 'validation_error' });
     const { client, user } = request.auth!;
-    const { data, error } = await client.from('decisions').insert({
-      ...body.data, workspace_id: params.data.workspaceId, created_by: user.id, status: 'proposed'
-    }).select('*').single();
+    const payload = {
+      workspace_id: params.data.workspaceId,
+      created_by: user.id,
+      status: 'proposed' as const,
+      title: body.data.title,
+      description: body.data.description,
+      category: body.data.category,
+      source_platform: body.data.source_platform,
+      reason: body.data.reason,
+      ...(body.data.source_conversation !== undefined ? { source_conversation: body.data.source_conversation } : {}),
+      ...(body.data.confidence !== undefined ? { confidence: body.data.confidence } : {})
+    };
+    const { data, error } = await client.from('decisions').insert(payload).select('*').single();
     if (error) return reply.code(400).send({ error: 'database_error', message: error.message });
     return reply.code(201).send({ decision: data });
   });
