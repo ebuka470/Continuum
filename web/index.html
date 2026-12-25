@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101827">
+  <meta name="description" content="Continuum keeps project context, decisions and work aligned across AI assistants.">
+  <title>Continuum — Project continuity</title>
+  <link rel="stylesheet" href="/assets/styles.css">
+</head>
+<body>
+  <div class="shell">
+    <aside class="sidebar">
+      <a class="brand" href="/"><span class="brand-mark">C</span><span><strong>Continuum</strong><small>Project continuity</small></span></a>
+      <div class="workspace-switch">
+        <label for="workspace-select">WORKSPACE</label>
+        <select id="workspace-select" disabled><option>Sign in to begin</option></select>
+      </div>
+      <nav aria-label="Workspace sections">
+        <a href="#overview" class="active">Overview</a>
+        <a href="#decisions">Decisions</a>
+        <a href="#project-state">Project state</a>
+        <a href="#candidates">Suggestions</a>
+        <a href="#history">History</a>
+      </nav>
+      <div class="sidebar-bottom">
+        <span class="privacy-dot"></span><span>Nothing is captured automatically.</span>
+        <button id="sign-out" class="text-button" hidden>Sign out</button>
+      </div>
+    </aside>
+    <main class="main">
+      <header class="topbar">
+        <div><p class="eyebrow">YOUR PROJECT, IN CONTEXT</p><h1 id="page-title">Welcome to Continuum</h1></div>
+        <div class="top-actions"><span id="connection-state" class="connection">Not connected</span></div>
+      </header>
+
+      <section id="login-view" class="login-layout">
+        <div class="intro">
+          <p class="eyebrow">KEEP THE THREAD. KEEP THE DECISIONS.</p>
+          <h2>Pick up where the work left off.</h2>
+          <p>Continuum keeps confirmed decisions, constraints, rejected paths and open questions together, so every AI assistant starts with the same project reality.</p>
+          <ul><li>Your project state stays structured</li><li>Suggestions never become decisions without your approval</li><li>You choose what context gets shared</li></ul>
+        </div>
+        <form id="login-form" class="panel login-card">
+          <h2>Sign in</h2><p class="muted">Use your Continuum account.</p>
+          <label>Email address<input id="email" type="email" autocomplete="username" required></label>
+          <label>Password<input id="password" type="password" autocomplete="current-password" required></label>
+          <button type="submit" class="primary">Sign in</button>
+          <p id="login-error" class="error" role="alert"></p>
+        </form>
+      </section>
+
+      <section id="app-view" hidden>
+        <section id="overview" class="overview-grid">
+          <div class="welcome-card"><div><p class="eyebrow">ACTIVE WORKSPACE</p><h2 id="workspace-name">—</h2><p id="workspace-goal" class="muted">Your project goal will appear here.</p></div><div class="version" id="state-version">STATE V—</div></div>
+          <div class="stat-card"><span>Confirmed decisions</span><strong id="stat-confirmed">0</strong><small>Authoritative project choices</small></div>
+          <div class="stat-card"><span>Awaiting review</span><strong id="stat-proposed">0</strong><small>Suggestions, not approvals</small></div>
+          <div class="stat-card"><span>Open questions</span><strong id="stat-questions">0</strong><small>Items still unresolved</small></div>
+          <div class="stat-card"><span>Drift alerts</span><strong id="stat-drift">0</strong><small>Potential conflicts to review</small></div>
+        </section>
+
+        <section class="section-grid">
+          <section id="decisions" class="panel span-2">
+            <div class="section-head"><div><p class="eyebrow">PROJECT MEMORY</p><h2>Decisions</h2></div><button id="new-decision-toggle" class="secondary">+ Propose decision</button></div>
+            <form id="decision-form" class="inline-form" hidden>
+              <label>Decision title<input id="decision-title" maxlength="240" required></label>
+              <label>Details<textarea id="decision-description" rows="2" maxlength="12000"></textarea></label>
+              <label>Reason<input id="decision-reason" maxlength="4000"></label>
+              <div class="form-actions"><button class="primary" type="submit">Save as proposed</button><button id="cancel-decision" class="quiet" type="button">Cancel</button></div>
+            </form>
+            <div id="decision-list" class="record-list"></div>
+          </section>
+          <section class="panel">
+            <div class="section-head"><div><p class="eyebrow">TASK HANDOFF</p><h2>Context pack</h2></div></div>
+            <form id="pack-form">
+              <label>What are you working on?<textarea id="pack-task" rows="4" maxlength="4000" required placeholder="Describe the next task…"></textarea></label>
+              <label>Target assistant<select id="pack-target"><option value="generic">Any assistant</option><option value="chatgpt">ChatGPT</option><option value="claude">Claude</option><option value="gemini">Gemini</option></select></label>
+              <button class="primary" type="submit">Generate context pack</button>
+            </form>
+            <div id="pack-result" hidden><label>Review before sharing<textarea id="pack-content" rows="10" readonly></textarea></label><button id="copy-pack" class="secondary" type="button">Copy context pack</button></div>
+          </section>
+        </section>
+
+        <section id="project-state" class="section-grid">
+          <section class="panel">
+            <div class="section-head"><div><p class="eyebrow">NON-NEGOTIABLES</p><h2>Constraints</h2></div></div>
+            <form id="constraint-form" class="compact-form"><label>New constraint<input id="constraint-title" maxlength="240" required placeholder="e.g. Keep raw conversations off-server"></label><label>Details<textarea id="constraint-description" rows="2"></textarea></label><button class="secondary" type="submit">Add constraint</button></form>
+            <div id="constraint-list" class="record-list"></div>
+          </section>
+          <section class="panel">
+            <div class="section-head"><div><p class="eyebrow">NOT CHOSEN</p><h2>Rejected alternatives</h2></div></div>
+            <div id="rejected-list" class="record-list"></div>
+          </section>
+          <section class="panel">
+            <div class="section-head"><div><p class="eyebrow">UNRESOLVED</p><h2>Open questions</h2></div></div>
+            <form id="question-form" class="compact-form"><label>Question<input id="question-text" maxlength="2000" required placeholder="What still needs an answer?"></label><label>Context<textarea id="question-context" rows="2"></textarea></label><button class="secondary" type="submit">Add question</button></form>
+            <div id="question-list" class="record-list"></div>
+          </section>
+          <section class="panel">
+            <div class="section-head"><div><p class="eyebrow">DELIVERY</p><h2>Implementation</h2></div></div>
+            <form id="implementation-form" class="compact-form"><label>Work item<input id="implementation-title" maxlength="240" required placeholder="Next implementation step"></label><label>Details<textarea id="implementation-description" rows="2"></textarea></label><button class="secondary" type="submit">Add work item</button></form>
+            <div id="implementation-list" class="record-list"></div>
+          </section>
+        </section>
+
+        <section id="candidates" class="panel section-panel">
+          <div class="section-head"><div><p class="eyebrow">AI-EXTRACTED, NOT APPROVED</p><h2>Suggestions to review</h2></div><button id="refresh-candidates" class="quiet">Refresh</button></div>
+          <p class="muted">Suggestions remain pending until you review them. Accepting a suggestion creates a proposed decision; it does not confirm it.</p>
+          <div id="candidate-list" class="record-list"></div>
+        </section>
+
+        <section class="panel section-panel">
+          <div class="section-head"><div><p class="eyebrow">CONSISTENCY CHECK</p><h2>Potential drift</h2></div><button id="check-drift" class="secondary">Check for conflicts</button></div>
+          <div id="drift-list" class="record-list"></div>
+        </section>
+
+        <section id="history" class="panel section-panel">
+          <div class="section-head"><div><p class="eyebrow">AUDIT TRAIL</p><h2>Recent history</h2></div><button id="refresh-history" class="quiet">Refresh</button></div>
+          <div id="history-list" class="record-list"></div>
+        </section>
+      </section>
+      <div id="toast" class="toast" role="status" aria-live="polite"></div>
+    </main>
+  </div>
+  <script src="/assets/app.js" defer></script>
+</body>
+</html>
