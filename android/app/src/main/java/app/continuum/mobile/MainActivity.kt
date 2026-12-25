@@ -69,7 +69,9 @@ class MainActivity : Activity() {
     status.setPadding(0, 18, 0, 18)
 
     email = edit("Email address")
+    root.addView(email, matchWidth())
     password = edit("Password").apply { inputType = 129 }
+    root.addView(password, matchWidth())
     button("Sign in", ::signIn)
 
     signedInPanel = LinearLayout(this).apply {
@@ -308,7 +310,6 @@ class MainActivity : Activity() {
     setSingleLine(false)
     setPadding(18, 12, 18, 12)
     background = getDrawable(android.R.drawable.edit_text)
-    root.addView(this, matchWidth())
   }
 
   private fun button(title: String, action: () -> Unit) = addButton(root, title, action)
