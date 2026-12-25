@@ -276,7 +276,12 @@ $;
 
 create or replace function private.bump_decision_version()
 returns trigger language plpgsql set search_path = ''
-as $ begin new.version := old.version + 1; return new; end; $;
+as $$
+begin
+  new.version := old.version + 1;
+  return new;
+end;
+$$;
 
 create or replace function private.audit_decision_change()
 returns trigger language plpgsql security definer set search_path = ''
