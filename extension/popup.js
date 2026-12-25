@@ -7,20 +7,51 @@ const status = (message, error = false) => {
   $("status").textContent = message;
   $("status").classList.toggle("error", error);
 };
-const readSession = () => new Promise((resolve) => chrome.storage.session.get(["access_token"], resolve));
-const saveSession = (session) => new Promise((resolve) => chrome.storage.session.set({access_token:session.access_token}, resolve));
+const readSession = () => new Promise((resolve) => chrome.storage.session.get(["access_token","refresh_token"], resolve));
+const saveSession = (session) => new Promise((resolve) => chrome.storage.session.set({
+  access_token:session.access_token,
+  ...(session.refresh_token ? {refresh_token:session.refresh_token} : {})
+}, resolve));
 const clearSession = () => new Promise((resolve) => chrome.storage.session.clear(resolve));
+let refreshPromise = null;
 
-async function api(path, options = {}) {
-  const {access_token} = await readSession();
+async function refreshSession() {
+  const session = await readSession();
+  if (!session.refresh_token) throw new Error("Your session expired. Please sign in again.");
+  if (!refreshPromise) {
+    refreshPromise = (async () => {
+      const response = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=refresh_token`, {
+        method:"POST",
+        headers:{"Content-Type":"application/json","apikey":SUPABASE_PUBLISHABLE_KEY},
+        body:JSON.stringify({refresh_token:session.refresh_token})
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok || !payload.access_token) {
+        await clearSession();
+        throw new Error("Your session expired. Please sign in again.");
+      }
+      await saveSession(payload);
+    })().finally(() => { refreshPromise = null; });
+  }
+  return refreshPromise;
+}
+
+async function api(path, options = {}, retried = false) {
+  const session = await readSession();
+  const usedToken = session.access_token;
   const response = await fetch(API_BASE + path, {
     ...options,
     headers: {
       "Content-Type":"application/json",
-      ...(access_token ? {Authorization:`Bearer ${access_token}`} : {}),
+      ...(usedToken ? {Authorization:`Bearer ${usedToken}`} : {}),
       ...(options.headers || {})
     }
   });
+  if (response.status === 401 && !retried && session.refresh_token) {
+    const latest = await readSession();
+    if (latest.access_token === usedToken) await refreshSession();
+    return api(path, options, true);
+  }
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(payload.message || payload.error || `Request failed (${response.status})`);
   return payload;
