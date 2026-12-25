@@ -21,6 +21,7 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.nio.charset.StandardCharsets
+import java.util.UUID
 import java.util.concurrent.Executors
 
 class MainActivity : Activity() {
@@ -120,6 +121,13 @@ class MainActivity : Activity() {
       if (token.isBlank() || refresh.isBlank()) error("Sign-in did not return a complete session.")
       accessToken = token
       refreshToken = refresh
+      try {
+        request("POST", "$apiBase/api/devices/register",
+          JSONObject().put("device_id", deviceId()).put("device_name", "Android companion").put("platform", "android"),
+          token)
+      } catch (_: Exception) {
+        // Device registration is best-effort; it must not block sign-in.
+      }
       val result = request("GET", "$apiBase/api/workspaces", null, token)
       val list = result.optJSONArray("workspaces") ?: JSONArray()
       runOnUiThread {
@@ -237,6 +245,15 @@ class MainActivity : Activity() {
       capture.setText(shared.take(100000))
       setStatus("Shared text loaded for review. It has not been uploaded.")
     }
+  }
+
+  private fun deviceId(): String {
+    val preferences = getSharedPreferences("continuum", Context.MODE_PRIVATE)
+    val existing = preferences.getString("device_id", null)
+    if (!existing.isNullOrBlank()) return existing
+    val created = UUID.randomUUID().toString()
+    preferences.edit().putString("device_id", created).apply()
+    return created
   }
 
   private fun selectedWorkspaceId(): String {
