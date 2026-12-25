@@ -208,7 +208,10 @@ function renderDecisions(items) {
         reasonLabel.append(reasonInput);
         const submit = node("button","primary","Create confirmed successor");
         submit.type = "submit";
-        form.append(titleLabel,descriptionLabel,reasonLabel,submit);
+        const cancel = node("button","quiet","Cancel");
+        cancel.type = "button";
+        cancel.addEventListener("click", () => { form.remove(); supersede.disabled = false; });
+        form.append(titleLabel,descriptionLabel,reasonLabel,submit,cancel);
         form.addEventListener("submit", async event => {
           event.preventDefault();
           if (!confirm("This creates a new confirmed decision and marks the current decision as superseded. Continue?")) return;
