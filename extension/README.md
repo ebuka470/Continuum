@@ -14,10 +14,9 @@ This is the first local-development foundation for the Continuum browser compani
 
 ## Local setup
 
-1. In `popup.js`, replace `REPLACE_WITH_SUPABASE_PUBLISHABLE_KEY` with the project's Supabase publishable key. This is a public client key, not a service-role key.
-2. In Chrome, open `chrome://extensions`, enable Developer mode, and choose **Load unpacked**.
-3. Select this `extension` directory.
-4. Sign in with an existing Continuum account. Create a workspace in the app/API first if the account has none.
+1. In Chrome, open `chrome://extensions`, enable Developer mode, and choose **Load unpacked**.
+2. Select this `extension` directory.
+3. Sign in with an existing Continuum account. Create a workspace in the app/API first if the account has none. The extension includes only the project's public Supabase publishable key; never replace it with a service-role key.
 
 ## Security and scope
 
