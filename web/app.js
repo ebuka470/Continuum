@@ -46,6 +46,20 @@ async function refreshSession() {
   }
   return refreshPromise;
 }
+function getWebDeviceId() {
+  let id = localStorage.getItem("continuum_device_id");
+  if (!id) {
+    id = crypto.randomUUID();
+    localStorage.setItem("continuum_device_id", id);
+  }
+  return id;
+}
+async function registerDevice() {
+  return api("/api/devices/register", {
+    method:"POST",
+    body:JSON.stringify({device_id:getWebDeviceId(),device_name:"Web dashboard",platform:"web"})
+  });
+}
 async function api(path, options = {}, retried = false) {
   const usedToken = token;
   const response = await fetch(API + path, {
@@ -126,7 +140,7 @@ async function refreshWorkspace() {
   renderQuestions(result.open_questions || []);
   renderImplementation(result.implementation_state || []);
   renderDrift(result.drift_alerts || []);
-  await Promise.all([loadCandidates(), loadHistory()]);
+  await Promise.all([loadCandidates(), loadHistory(), loadDevices()]);
 }
 function renderRecords(id, items, title, description) {
   const target = $(id); target.replaceChildren();
@@ -228,6 +242,21 @@ function renderDrift(items) {
     card.append(actions);target.append(card);
   }
 }
+async function loadDevices() {
+  const result = await api("/api/devices");
+  const target = $("device-list");
+  target.replaceChildren();
+  if (!result.devices?.length) return empty(target, "No devices registered yet.");
+  for (const device of result.devices) {
+    const card = node("article","record");
+    const top = node("div","record-top");
+    top.append(node("h3","",device.device_name),pill(device.platform));
+    card.append(top);
+    const seen = device.last_seen_at ? new Date(device.last_seen_at).toLocaleString() : "Not seen yet";
+    card.append(node("p","",seen + (device.id === getWebDeviceId() ? " · This device" : "")));
+    target.append(card);
+  }
+}
 async function loadHistory(){
   if(!workspaceId)return;
   const result=await api("/api/history/"+encodeURIComponent(workspaceId)+"?limit=20");
@@ -242,7 +271,7 @@ async function loadHistory(){
 $("login-form").addEventListener("submit",async e=>{
   e.preventDefault();$("login-error").textContent="";
   const submit=e.submitter;submit.disabled=true;
-  try{await signIn($("email").value.trim(),$("password").value);signedIn(true);await loadWorkspaces();}
+  try{await signIn($("email").value.trim(),$("password").value);signedIn(true);try{await registerDevice();}catch(deviceError){notify("Device status could not be updated: "+deviceError.message,true);}await loadWorkspaces();if(!workspaceId)await loadDevices();}
   catch(error){token=null;refreshToken=null;$("login-error").textContent=error.message;signedIn(false);}
   finally{submit.disabled=false;}
 });
@@ -259,3 +288,4 @@ $("copy-pack").addEventListener("click",async()=>{try{await navigator.clipboard.
 $("refresh-candidates").addEventListener("click",async()=>{try{await loadCandidates();notify("Suggestions refreshed.");}catch(e){notify(e.message,true);}});
 $("check-drift").addEventListener("click",async()=>{try{const r=await api("/api/drift/check",{method:"POST",body:JSON.stringify({workspace_id:workspaceId,source_platform:"user"})});notify(r.created+" new conflict(s) found.");await refreshWorkspace();}catch(e){notify(e.message,true);}});
 $("refresh-history").addEventListener("click",async()=>{try{await loadHistory();notify("History refreshed.");}catch(e){notify(e.message,true);}});
+$("refresh-devices").addEventListener("click",async()=>{try{await loadDevices();notify("Connected devices refreshed.");}catch(e){notify(e.message,true);}});
