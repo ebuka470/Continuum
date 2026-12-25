@@ -9,9 +9,8 @@ const schema = z.object({
   CORS_ORIGIN: z.string().default('http://localhost:3000'),
   SUPABASE_URL: z.string().url(),
   SUPABASE_PUBLISHABLE_KEY: z.string().min(1),
-  OPENAI_API_KEY: z.string().optional().default(''),
-  OPENAI_MODEL: z.string().default('gpt-4.1-mini'),
-  OPENAI_BASE_URL: z.string().url().default('https://api.openai.com/v1'),
+  GEMINI_API_KEY: z.string().optional().default(''),
+  GEMINI_MODEL: z.string().default('gemini-2.5-flash'),
   IDEMPOTENCY_SECRET: z.string().min(32).default('development-only-change-this-secret-000000')
 });
 
