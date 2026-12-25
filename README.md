@@ -47,6 +47,7 @@ Open https://continuum-core.onrender.com and sign in. The dashboard supports:
 - Drift checks and explicit alert resolution.
 - Append-only decision history.
 - Task-specific context-pack generation and copying.
+- Connected-device registry showing the user's signed-in web, Chrome and Android companions.
 
 ## Chrome extension
 
