@@ -53,11 +53,6 @@ create table public.decisions (
   constraint confirmed_metadata_consistent check (
     (status <> 'confirmed') or (confirmed_by is not null and confirmed_at is not null)
   ),
-  constraint superseded_has_successor check (
-    (status <> 'superseded') or exists (
-      select 1 from public.decisions successor where successor.previous_decision_id = id
-    )
-  )
 );
 
 create table public.decision_versions (
@@ -264,7 +259,7 @@ returns trigger language plpgsql set search_path = ''
 as $$ begin new.updated_at = now(); return new; end; $$;
 
 create or replace function private.bump_workspace_version()
-returns trigger language plpgsql set search_path = ''
+returns trigger language plpgsql security definer set search_path = ''
 as $$
 begin
   update public.workspaces set state_version = state_version + 1, updated_at = now()
@@ -272,6 +267,10 @@ begin
   return coalesce(new, old);
 end;
 $$;
+
+create or replace function private.bump_decision_version()
+returns trigger language plpgsql set search_path = ''
+as $ begin new.version = old.version + 1; return new; end; $;
 
 create or replace function private.audit_decision_change()
 returns trigger language plpgsql security definer set search_path = ''
@@ -284,9 +283,8 @@ begin
     next_version := 1;
     event_kind := 'created';
   else
-    next_version := old.version + 1;
+    next_version := new.version;
     if old.status <> new.status then event_kind := new.status::text; else event_kind := 'updated'; end if;
-    new.version := next_version;
   end if;
 
   insert into public.decision_versions(decision_id, workspace_id, version, snapshot, change_type, changed_by)
@@ -331,8 +329,22 @@ create trigger decisions_updated_at before update on public.decisions for each r
 create trigger constraints_updated_at before update on public.constraints for each row execute function private.set_updated_at();
 create trigger open_questions_updated_at before update on public.open_questions for each row execute function private.set_updated_at();
 create trigger implementation_items_updated_at before update on public.implementation_items for each row execute function private.set_updated_at();
+create trigger decisions_version before update on public.decisions for each row execute function private.bump_decision_version();
 create trigger decisions_guard before update on public.decisions for each row execute function private.guard_confirmed_decision();
 create trigger decisions_audit after insert or update on public.decisions for each row execute function private.audit_decision_change();
+
+-- Increment the canonical workspace version whenever project state changes.
+create trigger decisions_workspace_version after insert or update or delete on public.decisions for each row execute function private.bump_workspace_version();
+create trigger constraints_workspace_version after insert or update or delete on public.constraints for each row execute function private.bump_workspace_version();
+create trigger rejected_workspace_version after insert or update or delete on public.rejected_options for each row execute function private.bump_workspace_version();
+create trigger questions_workspace_version after insert or update or delete on public.open_questions for each row execute function private.bump_workspace_version();
+create trigger implementation_workspace_version after insert or update or delete on public.implementation_items for each row execute function private.bump_workspace_version();
+create trigger ingestion_workspace_version after insert or update or delete on public.ingestion_events for each row execute function private.bump_workspace_version();
+create trigger candidates_workspace_version after insert or update or delete on public.decision_candidates for each row execute function private.bump_workspace_version();
+create trigger drift_workspace_version after insert or update or delete on public.drift_alerts for each row execute function private.bump_workspace_version();
+create trigger context_workspace_version after insert or update or delete on public.context_packs for each row execute function private.bump_workspace_version();
+create trigger platforms_workspace_version after insert or update or delete on public.connected_platforms for each row execute function private.bump_workspace_version();
+create trigger members_workspace_version after insert or update or delete on public.workspace_members for each row execute function private.bump_workspace_version();
 
 -- RLS on every exposed table.
 alter table public.workspaces enable row level security;
@@ -365,13 +377,17 @@ create policy members_delete on public.workspace_members for delete to authentic
 do $$
 declare t text;
 begin
-  foreach t in array array['decisions','constraints','rejected_options','open_questions','implementation_items','ingestion_events','decision_candidates','drift_alerts','context_packs','history_events','connected_platforms'] loop
+  foreach t in array array['decisions','constraints','rejected_options','open_questions','implementation_items','ingestion_events','decision_candidates','drift_alerts','context_packs','connected_platforms'] loop
     execute format('create policy %I on public.%I for select to authenticated using (private.is_workspace_member(workspace_id))', t || '_select', t);
     execute format('create policy %I on public.%I for insert to authenticated with check (private.can_edit_workspace(workspace_id))', t || '_insert', t);
     execute format('create policy %I on public.%I for update to authenticated using (private.can_edit_workspace(workspace_id)) with check (private.can_edit_workspace(workspace_id))', t || '_update', t);
     execute format('create policy %I on public.%I for delete to authenticated using (private.can_edit_workspace(workspace_id))', t || '_delete', t);
   end loop;
 end $$;
+
+create policy history_events_select on public.history_events for select to authenticated using (private.is_workspace_member(workspace_id));
+create policy history_events_insert on public.history_events for insert to authenticated with check (private.can_edit_workspace(workspace_id));
+-- No UPDATE or DELETE policies for the append-only project history.
 
 create policy decision_versions_select on public.decision_versions for select to authenticated using (private.is_workspace_member(workspace_id));
 -- No direct INSERT/UPDATE/DELETE policy: audit rows are written only by the protected trigger.
