@@ -75,16 +75,24 @@ async function api(path, options = {}, retried = false) {
   return data;
 }
 async function signIn(email, password) {
-  const response = await fetch(SUPABASE_URL + "/auth/v1/token?grant_type=password", {
-    method:"POST", headers:{"Content-Type":"application/json", apikey:SUPABASE_KEY},
-    body:JSON.stringify({email,password})
+  const data = await api("/api/auth/signin", {
+    method:"POST", body:JSON.stringify({email,password})
   });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok || !data.access_token) throw new Error(data.msg || data.message || "Sign-in failed.");
+  if (!data.access_token) throw new Error(data.msg || data.message || "Sign-in failed.");
   token = data.access_token;
   refreshToken = data.refresh_token || null;
 }
-async function signUp(email,password){const response=await fetch(SUPABASE_URL+"/auth/v1/signup",{method:"POST",headers:{"Content-Type":"application/json",apikey:SUPABASE_KEY},body:JSON.stringify({email,password})});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.msg||data.message||"Could not create your account.");if(data.access_token){token=data.access_token;refreshToken=data.refresh_token||null;return true;}return false;}
+async function signUp(email,password) {
+  const data = await api("/api/auth/signup", {
+    method:"POST", body:JSON.stringify({email,password})
+  });
+  if (data.access_token) {
+    token = data.access_token;
+    refreshToken = data.refresh_token || null;
+    return true;
+  }
+  return false;
+}
 function setAuthMode(mode){const signup=mode==="signup";$("auth-title").textContent=signup?"Create your account":"Welcome back";$("auth-subtitle").textContent=signup?"Start with your email and a password.":"Sign in to continue to your workspace.";$("auth-submit").textContent=signup?"Create account":"Sign in";$("password").autocomplete=signup?"new-password":"current-password";$("signin-tab").classList.toggle("active",!signup);$("signup-tab").classList.toggle("active",signup);$("signin-tab").setAttribute("aria-selected",String(!signup));$("signup-tab").setAttribute("aria-selected",String(signup));$("auth-footnote").replaceChildren(document.createTextNode(signup?"Already have an account? ":"New to Continuum? "));const link=node("button","inline-link",signup?"Sign in":"Create an account");link.type="button";link.addEventListener("click",()=>setAuthMode(signup?"signin":"signup"));$("auth-footnote").append(link);$("login-error").textContent="";}
 function signedIn(show) {
   $("login-view").hidden = show;
