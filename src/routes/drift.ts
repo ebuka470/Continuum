@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { resolveDriftSchema, uuidSchema } from '../domain/schemas.js';
+import { detectDecisionDrift } from '../domain/drift.js';
 
 export async function driftRoutes(app: FastifyInstance) {
   app.get('/api/drift', async (request, reply) => {
