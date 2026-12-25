@@ -17,6 +17,7 @@ export const decisionCreateSchema = z.object({
   confidence: z.number().min(0).max(1).optional()
 });
 export const ingestSchema = z.object({
+  consent: z.literal(true),
   workspace_id: uuidSchema,
   source_platform: platformSchema,
   source_conversation: z.string().max(500).optional(),
