@@ -23,6 +23,21 @@ function node(tag, className, text) {
   return el;
 }
 function empty(target, message) { target.replaceChildren(node("p", "empty", message)); }
+
+/* Appearance preference: follow the operating system until the user chooses a theme. */
+const themePreference = (() => { try { return localStorage.getItem("continuum_theme"); } catch { return null; } })();
+function applyTheme(theme) {
+  const selected = theme === "light" || theme === "dark" ? theme : (window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+  document.documentElement.dataset.theme = selected;
+  const button = $("theme-toggle");
+  if (button) {
+    button.querySelector(".theme-glyph").textContent = selected === "dark" ? "☼" : "◐";
+    button.querySelector(".theme-label").textContent = selected === "dark" ? "Dark" : "Light";
+    button.setAttribute("aria-label", "Switch to " + (selected === "dark" ? "light" : "dark") + " theme");
+  }
+}
+applyTheme(themePreference);
+
 function pill(status) { return node("span", "pill " + String(status || "").toLowerCase(), status || "unknown"); }
 
 async function refreshSession() {
@@ -326,3 +341,9 @@ $("refresh-devices").addEventListener("click",async()=>{try{await loadDevices();
 if ("serviceWorker" in navigator && location.protocol === "https:") {
   window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js").catch(() => {}));
 }
+
+$("theme-toggle").addEventListener("click", () => {
+  const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+  try { localStorage.setItem("continuum_theme", next); } catch {}
+  applyTheme(next);
+});
