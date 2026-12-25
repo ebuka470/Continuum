@@ -1,4 +1,4 @@
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyReply } from 'fastify';
 import { z } from 'zod';
 import { config } from '../config.js';
 
@@ -7,7 +7,7 @@ const credentialsSchema = z.object({
   password: z.string().min(8).max(128)
 });
 
-async function proxyAuth(path: 'signup' | 'token', body: Record<string, string>, reply: Parameters<Parameters<FastifyInstance['post']>[1]>[1]) {
+async function proxyAuth(path: 'signup' | 'token', body: Record<string, string>, reply: FastifyReply) {
   try {
     const response = await fetch(new URL('/auth/v1/' + path, config.SUPABASE_URL), {
       method: 'POST',
