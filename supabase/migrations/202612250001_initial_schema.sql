@@ -318,7 +318,6 @@ revoke all on function private.audit_decision_change() from public;
 revoke all on function private.bump_workspace_version() from public;
 revoke all on function private.bump_decision_version() from public;
 revoke all on function private.set_updated_at() from public;
-revoke all on function private.guard_confirmed_decision() from public;
 
 create or replace function private.guard_confirmed_decision()
 returns trigger language plpgsql set search_path = ''
@@ -354,6 +353,8 @@ begin
   return new;
 end;
 $$;
+
+revoke all on function private.guard_confirmed_decision() from public;
 
 create trigger workspaces_updated_at before update on public.workspaces for each row execute function private.set_updated_at();
 create trigger decisions_updated_at before update on public.decisions for each row execute function private.set_updated_at();
