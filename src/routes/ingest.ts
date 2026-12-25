@@ -75,18 +75,13 @@ export async function ingestRoutes(app: FastifyInstance) {
   app.post('/api/candidates/:id/accept', async (request, reply) => {
     const params = z.object({ id: uuidSchema }).safeParse(request.params);
     if (!params.success) return reply.code(400).send({ error: 'validation_error' });
-    const { client, user } = request.auth!;
-    const { data: candidate, error } = await client.from('decision_candidates')
-      .update({ status: 'accepted', reviewed_by: user.id, reviewed_at: new Date().toISOString() })
-      .eq('id', params.data.id).eq('status', 'pending').select('*').maybeSingle();
+    const { client } = request.auth!;
+    const { data: decisionId, error } = await client.rpc('accept_decision_candidate', {
+      target_candidate_id: params.data.id
+    });
     if (error) return reply.code(400).send({ error: 'database_error', message: error.message });
-    if (!candidate) return reply.code(409).send({ error: 'conflict', message: 'Candidate is missing or already reviewed.' });
-    const { data: decision, error: createError } = await client.from('decisions').insert({
-      workspace_id: candidate.workspace_id, title: candidate.title, description: candidate.description,
-      category: candidate.category, reason: candidate.reason, confidence: candidate.confidence,
-      source_platform: candidate.source_platform, created_by: user.id, status: 'proposed'
-    }).select('*').single();
-    if (createError) return reply.code(400).send({ error: 'database_error', message: createError.message });
+    const { data: decision, error: fetchError } = await client.from('decisions').select('*').eq('id', decisionId).single();
+    if (fetchError) return reply.code(400).send({ error: 'database_error', message: fetchError.message });
     return reply.code(201).send({ decision, requires_explicit_confirmation: true });
   });
 
