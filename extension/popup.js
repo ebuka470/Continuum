@@ -13,6 +13,11 @@ const saveSession = (session) => new Promise((resolve) => chrome.storage.session
   ...(session.refresh_token ? {refresh_token:session.refresh_token} : {})
 }, resolve));
 const clearSession = () => new Promise((resolve) => chrome.storage.session.clear(resolve));
+const readDeviceId = () => new Promise((resolve) => chrome.storage.local.get(["device_id"], (data) => {
+  if (data.device_id) return resolve(data.device_id);
+  const id = crypto.randomUUID();
+  chrome.storage.local.set({device_id:id}, () => resolve(id));
+}));
 let refreshPromise = null;
 
 async function refreshSession() {
@@ -148,6 +153,10 @@ async function showSignedIn() {
   $("login-panel").hidden = true;
   $("workspace-panel").hidden = false;
   await loadWorkspaces();
+  try {
+    const device_id = await readDeviceId();
+    await api("/api/devices/register", {method:"POST",body:JSON.stringify({device_id,device_name:"Chrome extension",platform:"chrome"})});
+  } catch (error) { status("Signed in, but connected-device status could not be updated: " + error.message, true); }
   if ($("workspace").value) await loadCandidates();
 }
 
