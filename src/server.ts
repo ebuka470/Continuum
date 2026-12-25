@@ -14,6 +14,7 @@ import { historyRoutes } from './routes/history.js';
 import { projectStateRoutes } from './routes/project-state.js';
 import { dashboardRoutes } from './routes/dashboard.js';
 import { deviceRoutes } from './routes/devices.js';
+import { publicAuthRoutes } from './routes/auth.js';
 
 export function buildServer() {
   const app = Fastify({
@@ -31,6 +32,7 @@ export function buildServer() {
   app.decorateRequest('auth', null);
 
   app.register(healthRoutes);
+  app.register(publicAuthRoutes);
   app.register(dashboardRoutes);
   app.register(async (protectedApp) => {
     protectedApp.addHook('preHandler', authPreHandler);
