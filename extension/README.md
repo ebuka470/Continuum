@@ -5,7 +5,8 @@ This is the first local-development foundation for the Continuum browser compani
 ## Current capabilities
 
 - Signs in directly with the Continuum Supabase Auth project.
-- Keeps the access token in `chrome.storage.session` (it is cleared when the browser session ends).
+- Keeps access and refresh tokens in `chrome.storage.session` (they are cleared when the browser session ends).
+- Refreshes an expired access token automatically during the active browser session; if the refresh token expires or is revoked, sign in again.
 - Lists the signed-in user's accessible workspaces through the authenticated Continuum API.
 - Reads selected page text only after the user presses **Capture selected text**.
 - Shows the captured text for review and requires a second explicit confirmation before upload.
@@ -32,6 +33,6 @@ This is the first local-development foundation for the Continuum browser compani
 
 ## Current limitations
 
-- No refresh-token rotation: when the access token expires, sign in again.
+- Refresh-token rotation is handled during the active browser session. Ending the browser session clears the stored session.
 - No workspace creation UI in the extension yet.
 - The extension ID is not pinned; publish/signing configuration and store packaging come later.
