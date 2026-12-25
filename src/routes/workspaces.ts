@@ -1,4 +1,5 @@
 import type { FastifyInstance } from 'fastify';
+import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { workspaceCreateSchema, uuidSchema } from '../domain/schemas.js';
 
@@ -14,10 +15,23 @@ export async function workspaceRoutes(app: FastifyInstance) {
     const body = workspaceCreateSchema.safeParse(request.body);
     if (!body.success) return reply.code(400).send({ error: 'validation_error', details: body.error.flatten() });
     const { client, user } = request.auth!;
-    const { data, error } = await client.from('workspaces').insert({
-      ...body.data, owner_id: user.id
-    }).select('*').single();
-    if (error) return reply.code(400).send({ error: 'database_error', message: error.message });
+    const workspaceId = randomUUID();
+    const { error: insertError } = await client.from('workspaces').insert({
+      ...body.data, id: workspaceId, owner_id: user.id
+    });
+    if (insertError) {
+      return reply.code(400).send({
+        error: 'workspace_insert_failed', message: insertError.message
+      });
+    }
+    const { data, error: readError } = await client.from('workspaces')
+      .select('*').eq('id', workspaceId).single();
+    if (readError) {
+      return reply.code(500).send({
+        error: 'workspace_readback_failed', workspace_id: workspaceId,
+        message: readError.message
+      });
+    }
     return reply.code(201).send({ workspace: data });
   });
 
