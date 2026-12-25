@@ -1,4 +1,4 @@
-import Fastify from 'fastify';
+import Fastify, { type FastifyError } from 'fastify';
 import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
@@ -37,7 +37,7 @@ export function buildServer() {
     protectedApp.register(projectStateRoutes);
   });
 
-  app.setErrorHandler((error, request, reply) => {
+  app.setErrorHandler((error: FastifyError, request, reply) => {
     request.log.error({ err: error }, 'request failed');
     const status = error.statusCode && error.statusCode >= 400 ? error.statusCode : 500;
     return reply.code(status).send({
@@ -51,8 +51,8 @@ export function buildServer() {
 
 const app = buildServer();
 if (process.env.NODE_ENV !== 'test') {
-  app.listen({ port: config.PORT, host: config.HOST }).catch((error) => {
-    app.log.error(error);
+  app.listen({ port: config.PORT, host: config.HOST }).catch((error: unknown) => {
+    app.log.error({ err: error instanceof Error ? error : new Error(String(error)) });
     process.exit(1);
   });
 }
