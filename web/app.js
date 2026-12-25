@@ -1,0 +1,232 @@
+const API = "";
+const SUPABASE_URL = "https://zvpnedbwvgdscoxnsqtu.supabase.co";
+const SUPABASE_KEY = "sb_publishable_IfnXzc5hURlYkBqoQSYJyg_xvFiBbme";
+const $ = (id) => document.getElementById(id);
+let token = null;
+let workspaceId = null;
+let toastTimer;
+
+function notify(message, error = false) {
+  const el = $("toast");
+  el.textContent = message;
+  el.style.background = error ? "#8f2525" : "#172033";
+  el.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove("show"), 3200);
+}
+function node(tag, className, text) {
+  const el = document.createElement(tag);
+  if (className) el.className = className;
+  if (text !== undefined && text !== null) el.textContent = String(text);
+  return el;
+}
+function empty(target, message) { target.replaceChildren(node("p", "empty", message)); }
+function pill(status) { return node("span", "pill " + String(status || "").toLowerCase(), status || "unknown"); }
+
+async function api(path, options = {}) {
+  const response = await fetch(API + path, {
+    ...options,
+    headers: { "Content-Type":"application/json", ...(token ? {Authorization:"Bearer " + token} : {}), ...(options.headers || {}) }
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.message || data.error || "Request failed (" + response.status + ")");
+  return data;
+}
+async function signIn(email, password) {
+  const response = await fetch(SUPABASE_URL + "/auth/v1/token?grant_type=password", {
+    method:"POST", headers:{"Content-Type":"application/json", apikey:SUPABASE_KEY},
+    body:JSON.stringify({email,password})
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok || !data.access_token) throw new Error(data.msg || data.message || "Sign-in failed.");
+  token = data.access_token;
+}
+function signedIn(show) {
+  $("login-view").hidden = show;
+  $("app-view").hidden = !show;
+  $("sign-out").hidden = !show;
+  $("connection-state").textContent = show ? "Connected securely" : "Not connected";
+}
+async function loadWorkspaces() {
+  const result = await api("/api/workspaces");
+  const select = $("workspace-select");
+  select.replaceChildren();
+  for (const workspace of result.workspaces || []) {
+    const option = node("option", "", workspace.name);
+    option.value = workspace.id;
+    select.append(option);
+  }
+  select.disabled = !select.options.length;
+  if (!select.options.length) {
+    workspaceId = null;
+    $("page-title").textContent = "Create your first workspace";
+    const form = node("form","panel");
+    form.innerHTML = '<h2>Start a project</h2><label>Workspace name<input id="first-workspace-name" required maxlength="120"></label><label>Project goal<textarea id="first-workspace-goal" rows="3"></textarea></label><button class="primary" type="submit">Create workspace</button>';
+    $("app-view").prepend(form);
+    form.addEventListener("submit", async e => {
+      e.preventDefault();
+      try {
+        const name = $("first-workspace-name").value.trim();
+        const goal = $("first-workspace-goal").value.trim();
+        await api("/api/workspaces",{method:"POST",body:JSON.stringify({name,goal})});
+        form.remove();
+        await loadWorkspaces();
+      } catch (error) { notify(error.message,true); }
+    });
+    return;
+  }
+  workspaceId = select.value;
+  await refreshWorkspace();
+}
+async function refreshWorkspace() {
+  if (!workspaceId) return;
+  const result = await api("/api/workspaces/" + encodeURIComponent(workspaceId) + "/state");
+  const w = result.workspace;
+  $("page-title").textContent = w.name;
+  $("workspace-name").textContent = w.name;
+  $("workspace-goal").textContent = w.goal || w.description || "No project goal has been added yet.";
+  $("state-version").textContent = "STATE V" + w.state_version;
+  const decisions = result.decisions || [];
+  $("stat-confirmed").textContent = decisions.filter(x => x.status === "confirmed").length;
+  $("stat-proposed").textContent = decisions.filter(x => x.status === "proposed").length;
+  $("stat-questions").textContent = (result.open_questions || []).filter(x => x.status === "open").length;
+  $("stat-drift").textContent = (result.drift_alerts || []).length;
+  renderDecisions(decisions);
+  renderRecords("constraint-list", result.constraints, x => x.title, x => x.description);
+  renderRecords("rejected-list", result.rejected_options, x => x.title, x => (x.reason || x.description));
+  renderQuestions(result.open_questions || []);
+  renderImplementation(result.implementation_state || []);
+  renderDrift(result.drift_alerts || []);
+  await Promise.all([loadCandidates(), loadHistory()]);
+}
+function renderRecords(id, items, title, description) {
+  const target = $(id); target.replaceChildren();
+  if (!items?.length) return empty(target, "Nothing recorded here yet.");
+  for (const item of items) {
+    const card = node("article","record");
+    const top = node("div","record-top");
+    top.append(node("h3","",title(item)));
+    if (item.is_hard !== undefined) top.append(pill(item.is_hard ? "hard" : "soft"));
+    card.append(top);
+    if (description(item)) card.append(node("p","",description(item)));
+    target.append(card);
+  }
+}
+function renderDecisions(items) {
+  const target = $("decision-list"); target.replaceChildren();
+  if (!items.length) return empty(target,"No decisions yet. Propose the first one.");
+  const order = ["proposed","confirmed","rejected","superseded"];
+  items.sort((a,b) => order.indexOf(a.status)-order.indexOf(b.status));
+  for (const item of items) {
+    const card = node("article","record");
+    const top = node("div","record-top");
+    const title = node("h3","",item.title);
+    top.append(title,pill(item.status));
+    card.append(top);
+    if (item.description) card.append(node("p","",item.description));
+    if (item.reason) card.append(node("p","status-note","Reason: " + item.reason));
+    if (item.status === "proposed") {
+      const actions = node("div","record-actions");
+      const confirm = node("button","secondary","Confirm decision");
+      const reject = node("button","quiet","Reject");
+      confirm.addEventListener("click", async () => {
+        confirm.disabled = true;
+        try { await api("/api/decisions/" + item.id + "/confirm",{method:"POST",body:"{}"}); notify("Decision confirmed."); await refreshWorkspace(); }
+        catch(e){notify(e.message,true);confirm.disabled=false;}
+      });
+      reject.addEventListener("click", async () => {
+        reject.disabled = true;
+        try { await api("/api/decisions/" + item.id + "/reject",{method:"POST",body:"{}"}); notify("Proposal rejected."); await refreshWorkspace(); }
+        catch(e){notify(e.message,true);reject.disabled=false;}
+      });
+      actions.append(confirm,reject); card.append(actions);
+    }
+    target.append(card);
+  }
+}
+async function loadCandidates() {
+  if (!workspaceId) return;
+  const result = await api("/api/workspaces/" + encodeURIComponent(workspaceId) + "/candidates");
+  const target = $("candidate-list"); target.replaceChildren();
+  if (!result.candidates?.length) return empty(target,"No pending suggestions.");
+  for (const item of result.candidates) {
+    const card = node("article","record");
+    const top = node("div","record-top"); top.append(node("h3","",item.title),pill("pending")); card.append(top);
+    if (item.description) card.append(node("p","",item.description));
+    const actions = node("div","record-actions");
+    const accept = node("button","secondary","Create proposed decision");
+    const dismiss = node("button","quiet","Dismiss");
+    accept.addEventListener("click", async () => { accept.disabled=true; try { await api("/api/candidates/"+item.id+"/accept",{method:"POST",body:"{}"}); notify("Created a proposal. It still needs your confirmation."); await refreshWorkspace(); } catch(e){notify(e.message,true);accept.disabled=false;} });
+    dismiss.addEventListener("click", async () => { dismiss.disabled=true; try { await api("/api/candidates/"+item.id+"/dismiss",{method:"POST",body:"{}"}); notify("Suggestion dismissed."); await refreshWorkspace(); } catch(e){notify(e.message,true);dismiss.disabled=false;} });
+    actions.append(accept,dismiss);card.append(actions);target.append(card);
+  }
+}
+function renderQuestions(items) {
+  const target=$("question-list");target.replaceChildren();
+  const open=items.filter(x=>x.status==="open");
+  if(!open.length)return empty(target,"No open questions.");
+  for(const item of open){
+    const card=node("article","record");card.append(node("h3","",item.question));
+    if(item.context)card.append(node("p","",item.context));
+    const done=node("button","quiet","Mark resolved");done.className="quiet";
+    done.addEventListener("click",async()=>{try{await api("/api/open-questions/"+item.id,{method:"PATCH",body:JSON.stringify({status:"resolved"})});notify("Question resolved.");await refreshWorkspace();}catch(e){notify(e.message,true);}});
+    const actions=node("div","record-actions");actions.append(done);card.append(actions);target.append(card);
+  }
+}
+function renderImplementation(items) {
+  const target=$("implementation-list");target.replaceChildren();
+  if(!items.length)return empty(target,"No implementation items.");
+  for(const item of items){
+    const card=node("article","record");const top=node("div","record-top");top.append(node("h3","",item.title),pill(item.status));card.append(top);
+    if(item.description)card.append(node("p","",item.description));
+    const select=node("select");for(const s of ["not_started","in_progress","blocked","completed"]){const o=node("option","",s.replace("_"," "));o.value=s;o.selected=s===item.status;select.append(o);}
+    select.addEventListener("change",async()=>{try{await api("/api/implementation-items/"+item.id,{method:"PATCH",body:JSON.stringify({status:select.value})});notify("Work item updated.");await refreshWorkspace();}catch(e){notify(e.message,true);}});
+    const actions=node("div","record-actions");actions.append(select);card.append(actions);target.append(card);
+  }
+}
+function renderDrift(items) {
+  const target=$("drift-list");target.replaceChildren();
+  if(!items.length)return empty(target,"No open conflicts detected.");
+  for(const item of items){
+    const card=node("article","record");card.append(node("h3","",item.category+" conflict"));
+    card.append(node("p","",item.description||"A new suggestion may conflict with a confirmed decision."));
+    const actions=node("div","record-actions");
+    for(const [label,resolution] of [["Keep existing","kept_existing"],["Review change","deferred"],["Dismiss","dismissed"]]){
+      const b=node("button","quiet",label);
+      b.addEventListener("click",async()=>{try{await api("/api/drift/"+item.id+"/resolve",{method:"POST",body:JSON.stringify({resolution})});notify("Conflict review saved.");await refreshWorkspace();}catch(e){notify(e.message,true);}});
+      actions.append(b);
+    }
+    card.append(actions);target.append(card);
+  }
+}
+async function loadHistory(){
+  if(!workspaceId)return;
+  const result=await api("/api/history/"+encodeURIComponent(workspaceId)+"?limit=20");
+  const target=$("history-list");target.replaceChildren();
+  if(!result.events?.length)return empty(target,"No history recorded yet.");
+  for(const item of result.events){
+    const card=node("article","record");const top=node("div","record-top");
+    top.append(node("h3","",item.summary||item.event_type),node("span","status-note",new Date(item.created_at).toLocaleString()));
+    card.append(top);target.append(card);
+  }
+}
+$("login-form").addEventListener("submit",async e=>{
+  e.preventDefault();$("login-error").textContent="";
+  const submit=e.submitter;submit.disabled=true;
+  try{await signIn($("email").value.trim(),$("password").value);signedIn(true);await loadWorkspaces();}
+  catch(error){token=null;$("login-error").textContent=error.message;signedIn(false);}
+  finally{submit.disabled=false;}
+});
+$("sign-out").addEventListener("click",()=>{token=null;workspaceId=null;signedIn(false);$("password").value="";$("page-title").textContent="Welcome to Continuum";notify("Signed out.");});
+$("workspace-select").addEventListener("change",async e=>{workspaceId=e.target.value;try{await refreshWorkspace();}catch(err){notify(err.message,true);}});
+$("new-decision-toggle").addEventListener("click",()=>$("decision-form").hidden=!$("decision-form").hidden);
+$("cancel-decision").addEventListener("click",()=>$("decision-form").hidden=true);
+$("decision-form").addEventListener("submit",async e=>{e.preventDefault();try{await api("/api/workspaces/"+workspaceId+"/decisions",{method:"POST",body:JSON.stringify({title:$("decision-title").value.trim(),description:$("decision-description").value,reason:$("decision-reason").value})});e.target.reset();e.target.hidden=true;notify("Saved as a proposal. It is not confirmed.");await refreshWorkspace();}catch(err){notify(err.message,true);}});
+$("constraint-form").addEventListener("submit",async e=>{e.preventDefault();try{await api("/api/constraints",{method:"POST",body:JSON.stringify({workspace_id:workspaceId,title:$("constraint-title").value.trim(),description:$("constraint-description").value,is_hard:true})});e.target.reset();notify("Constraint added.");await refreshWorkspace();}catch(err){notify(err.message,true);}});
+$("question-form").addEventListener("submit",async e=>{e.preventDefault();try{await api("/api/open-questions",{method:"POST",body:JSON.stringify({workspace_id:workspaceId,question:$("question-text").value.trim(),context:$("question-context").value})});e.target.reset();notify("Question added.");await refreshWorkspace();}catch(err){notify(err.message,true);}});
+$("implementation-form").addEventListener("submit",async e=>{e.preventDefault();try{await api("/api/implementation-items",{method:"POST",body:JSON.stringify({workspace_id:workspaceId,title:$("implementation-title").value.trim(),description:$("implementation-description").value})});e.target.reset();notify("Work item added.");await refreshWorkspace();}catch(err){notify(err.message,true);}});
+$("pack-form").addEventListener("submit",async e=>{e.preventDefault();try{const result=await api("/api/context/pack",{method:"POST",body:JSON.stringify({workspace_id:workspaceId,task:$("pack-task").value.trim(),target_platform:$("pack-target").value})});$("pack-content").value=JSON.stringify(result.content,null,2);$("pack-result").hidden=false;notify("Context pack generated. Review before sharing.");}catch(err){notify(err.message,true);}});
+$("copy-pack").addEventListener("click",async()=>{try{await navigator.clipboard.writeText($("pack-content").value);notify("Context pack copied.");}catch(e){notify("Clipboard access was blocked. Select and copy the text manually.",true);}});
+$("refresh-candidates").addEventListener("click",async()=>{try{await loadCandidates();notify("Suggestions refreshed.");}catch(e){notify(e.message,true);}});
+$("check-drift").addEventListener("click",async()=>{try{const r=await api("/api/drift/check",{method:"POST",body:JSON.stringify({workspace_id:workspaceId,source_platform:"user"})});notify(r.created+" new conflict(s) found.");await refreshWorkspace();}catch(e){notify(e.message,true);}});
+$("refresh-history").addEventListener("click",async()=>{try{await loadHistory();notify("History refreshed.");}catch(e){notify(e.message,true);}});
