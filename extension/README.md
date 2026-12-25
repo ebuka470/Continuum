@@ -10,6 +10,8 @@ This is the first local-development foundation for the Continuum browser compani
 - Reads selected page text only after the user presses **Capture selected text**.
 - Shows the captured text for review and requires a second explicit confirmation before upload.
 - Sends consented text to `POST /api/ingest`; the API stores a content hash and structured candidates, not the raw text.
+- Lists pending decision candidates for the selected workspace.
+- Lets the user create a proposed decision from a candidate or dismiss it; it never silently confirms a decision.
 - Generates a task-specific context pack and lets the user copy it.
 
 ## Local setup
@@ -31,5 +33,5 @@ This is the first local-development foundation for the Continuum browser compani
 ## Current limitations
 
 - No refresh-token rotation: when the access token expires, sign in again.
-- No workspace creation or candidate-review UI in the extension yet.
+- No workspace creation UI in the extension yet.
 - The extension ID is not pinned; publish/signing configuration and store packaging come later.
