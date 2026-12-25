@@ -740,6 +740,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      continuum_auth_context_probe: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
       accept_decision_candidate: {
         Args: { target_candidate_id: string }
         Returns: string
