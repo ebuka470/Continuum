@@ -37,7 +37,11 @@ export async function projectStateRoutes(app: FastifyInstance) {
     const parsed = constraintSchema.safeParse(request.body);
     if (!parsed.success) return reply.code(400).send({ error: 'validation_error', details: parsed.error.flatten() });
     const { client, user } = request.auth!;
-    const { data, error } = await client.from('constraints').insert({ ...parsed.data, created_by: user.id }).select('*').single();
+    const { source_reference, ...fields } = parsed.data;
+    const { data, error } = await client.from('constraints').insert({
+      ...fields, created_by: user.id,
+      ...(source_reference !== undefined ? { source_reference } : {})
+    }).select('*').single();
     if (error) return reply.code(400).send({ error: 'database_error', message: error.message });
     return reply.code(201).send({ constraint: data });
   });
@@ -46,7 +50,11 @@ export async function projectStateRoutes(app: FastifyInstance) {
     const parsed = rejectedSchema.safeParse(request.body);
     if (!parsed.success) return reply.code(400).send({ error: 'validation_error', details: parsed.error.flatten() });
     const { client, user } = request.auth!;
-    const { data, error } = await client.from('rejected_options').insert({ ...parsed.data, rejected_by: user.id }).select('*').single();
+    const { source_reference, ...fields } = parsed.data;
+    const { data, error } = await client.from('rejected_options').insert({
+      ...fields, rejected_by: user.id,
+      ...(source_reference !== undefined ? { source_reference } : {})
+    }).select('*').single();
     if (error) return reply.code(400).send({ error: 'database_error', message: error.message });
     return reply.code(201).send({ rejected_option: data });
   });
@@ -68,7 +76,11 @@ export async function projectStateRoutes(app: FastifyInstance) {
     }).safeParse(request.body);
     if (!params.success || !body.success) return reply.code(400).send({ error: 'validation_error' });
     const { client } = request.auth!;
-    const { data, error } = await client.from('open_questions').update(body.data).eq('id', params.data.id).select('*').maybeSingle();
+    const update = {
+      status: body.data.status,
+      ...(body.data.resolution !== undefined ? { resolution: body.data.resolution } : {})
+    };
+    const { data, error } = await client.from('open_questions').update(update).eq('id', params.data.id).select('*').maybeSingle();
     if (error) return reply.code(400).send({ error: 'database_error', message: error.message });
     if (!data) return reply.code(404).send({ error: 'not_found' });
     return { open_question: data };
@@ -78,7 +90,11 @@ export async function projectStateRoutes(app: FastifyInstance) {
     const parsed = implementationSchema.safeParse(request.body);
     if (!parsed.success) return reply.code(400).send({ error: 'validation_error', details: parsed.error.flatten() });
     const { client, user } = request.auth!;
-    const { data, error } = await client.from('implementation_items').insert({ ...parsed.data, created_by: user.id }).select('*').single();
+    const { source_reference, ...fields } = parsed.data;
+    const { data, error } = await client.from('implementation_items').insert({
+      ...fields, created_by: user.id,
+      ...(source_reference !== undefined ? { source_reference } : {})
+    }).select('*').single();
     if (error) return reply.code(400).send({ error: 'database_error', message: error.message });
     return reply.code(201).send({ implementation_item: data });
   });
@@ -92,7 +108,12 @@ export async function projectStateRoutes(app: FastifyInstance) {
     }).strict().refine((value) => Object.keys(value).length > 0).safeParse(request.body);
     if (!params.success || !body.success) return reply.code(400).send({ error: 'validation_error' });
     const { client } = request.auth!;
-    const { data, error } = await client.from('implementation_items').update(body.data).eq('id', params.data.id).select('*').maybeSingle();
+    const update = {
+      ...(body.data.title !== undefined ? { title: body.data.title } : {}),
+      ...(body.data.description !== undefined ? { description: body.data.description } : {}),
+      ...(body.data.status !== undefined ? { status: body.data.status } : {})
+    };
+    const { data, error } = await client.from('implementation_items').update(update).eq('id', params.data.id).select('*').maybeSingle();
     if (error) return reply.code(400).send({ error: 'database_error', message: error.message });
     if (!data) return reply.code(404).send({ error: 'not_found' });
     return { implementation_item: data };
