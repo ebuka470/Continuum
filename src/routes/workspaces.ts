@@ -3,6 +3,13 @@ import { z } from 'zod';
 import { workspaceCreateSchema, uuidSchema } from '../domain/schemas.js';
 
 export async function workspaceRoutes(app: FastifyInstance) {
+  app.get('/api/auth-context', async (request, reply) => {
+    const { client, user } = request.auth!;
+    const { data, error } = await client.rpc('continuum_auth_context_probe');
+    if (error) return reply.code(500).send({ error: 'auth_context_probe_failed', message: error.message });
+    return { api_user_id: user.id, database_context: data };
+  });
+
   app.post('/api/workspaces', async (request, reply) => {
     const body = workspaceCreateSchema.safeParse(request.body);
     if (!body.success) return reply.code(400).send({ error: 'validation_error', details: body.error.flatten() });
