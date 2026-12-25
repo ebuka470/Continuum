@@ -14,6 +14,31 @@ export async function driftRoutes(app: FastifyInstance) {
     return { alerts: data };
   });
 
+  app.post('/api/drift/check', async (request, reply) => {
+    const body = z.object({ workspace_id: uuidSchema, source_platform: z.enum(['chatgpt','claude','gemini','user','other']).optional().default('other') }).safeParse(request.body);
+    if (!body.success) return reply.code(400).send({ error: 'validation_error' });
+    const { client } = request.auth!;
+    const [confirmed, candidates] = await Promise.all([
+      client.from('decisions').select('id,title,description,category,status').eq('workspace_id', body.data.workspace_id).eq('status', 'confirmed'),
+      client.from('decision_candidates').select('id,title,description,category').eq('workspace_id', body.data.workspace_id).eq('status', 'pending')
+    ]);
+    if (confirmed.error || candidates.error) return reply.code(400).send({ error: 'database_error', message: confirmed.error?.message ?? candidates.error?.message });
+    const detected = detectDecisionDrift(confirmed.data ?? [], candidates.data ?? [], body.data.source_platform);
+    const { data: existing, error: existingError } = await client.from('drift_alerts').select('existing_decision_id,candidate_id,category')
+      .eq('workspace_id', body.data.workspace_id).eq('status', 'open');
+    if (existingError) return reply.code(400).send({ error: 'database_error', message: existingError.message });
+    const fresh = detected.filter((item) => !(existing ?? []).some((row) =>
+      row.existing_decision_id === item.existing_decision_id &&
+      row.candidate_id === item.candidate_id && row.category === item.category
+    ));
+    if (!fresh.length) return { created: 0, alerts: [] };
+    const { data, error } = await client.from('drift_alerts').insert(fresh.map((item) => ({
+      ...item, workspace_id: body.data.workspace_id
+    }))).select('*');
+    if (error) return reply.code(400).send({ error: 'database_error', message: error.message });
+    return { created: data.length, alerts: data };
+  });
+
   app.post('/api/drift/:id/resolve', async (request, reply) => {
     const params = z.object({ id: uuidSchema }).safeParse(request.params);
     const body = resolveDriftSchema.safeParse(request.body);
