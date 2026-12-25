@@ -8,6 +8,7 @@ This is the first local-development foundation for the Continuum browser compani
 - Keeps access and refresh tokens in `chrome.storage.session` (they are cleared when the browser session ends).
 - Refreshes an expired access token automatically during the active browser session; if the refresh token expires or is revoked, sign in again.
 - Lists the signed-in user's accessible workspaces through the authenticated Continuum API.
+- Registers the extension as a connected device and updates its last-seen timestamp when the extension opens.
 - Reads selected page text only after the user presses **Capture selected text**.
 - Shows the captured text for review and requires a second explicit confirmation before upload.
 - Sends consented text to `POST /api/ingest`; the API stores a content hash and structured candidates, not the raw text.
