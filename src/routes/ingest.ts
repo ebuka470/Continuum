@@ -26,7 +26,8 @@ export async function ingestRoutes(app: FastifyInstance) {
 
     const { data: event, error: eventError } = await client.from('ingestion_events').insert({
       workspace_id: input.workspace_id, actor_id: user.id, source_platform: input.source_platform,
-      source_conversation: input.source_conversation, content_sha256: contentHash,
+      ...(input.source_conversation !== undefined ? { source_conversation: input.source_conversation } : {}),
+      content_sha256: contentHash,
       idempotency_key_hash: idempotencyHash, metadata: input.metadata, extraction_status: 'received'
     }).select('*').single();
     if (eventError) return reply.code(400).send({ error: 'database_error', message: eventError.message });
@@ -35,7 +36,7 @@ export async function ingestRoutes(app: FastifyInstance) {
       const extracted = await extractDecisionCandidates(input.content);
       const rows = extracted.map((candidate) => ({
         ...candidate, workspace_id: input.workspace_id, ingestion_event_id: event.id,
-        source_platform: input.source_platform, status: 'pending'
+        source_platform: input.source_platform, status: 'pending' as const
       }));
       const { data: candidates, error: candidateError } = rows.length
         ? await client.from('decision_candidates').insert(rows).select('*')
