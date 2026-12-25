@@ -11,6 +11,7 @@ import { ingestRoutes } from './routes/ingest.js';
 import { contextRoutes } from './routes/context.js';
 import { driftRoutes } from './routes/drift.js';
 import { historyRoutes } from './routes/history.js';
+import { projectStateRoutes } from './routes/project-state.js';
 
 export function buildServer() {
   const app = Fastify({
@@ -33,6 +34,7 @@ export function buildServer() {
     protectedApp.register(contextRoutes);
     protectedApp.register(driftRoutes);
     protectedApp.register(historyRoutes);
+    protectedApp.register(projectStateRoutes);
   });
 
   app.setErrorHandler((error, request, reply) => {
