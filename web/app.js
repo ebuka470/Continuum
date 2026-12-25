@@ -321,3 +321,8 @@ $("refresh-candidates").addEventListener("click",async()=>{try{await loadCandida
 $("check-drift").addEventListener("click",async()=>{try{const r=await api("/api/drift/check",{method:"POST",body:JSON.stringify({workspace_id:workspaceId,source_platform:"user"})});notify(r.created+" new conflict(s) found.");await refreshWorkspace();}catch(e){notify(e.message,true);}});
 $("refresh-history").addEventListener("click",async()=>{try{await loadHistory();notify("History refreshed.");}catch(e){notify(e.message,true);}});
 $("refresh-devices").addEventListener("click",async()=>{try{await loadDevices();notify("Connected devices refreshed.");}catch(e){notify(e.message,true);}});
+
+// Installable web app: cache only the static shell; authenticated API data is never cached.
+if ("serviceWorker" in navigator && location.protocol === "https:") {
+  window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js").catch(() => {}));
+}
