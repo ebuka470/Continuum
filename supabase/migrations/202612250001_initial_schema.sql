@@ -260,7 +260,7 @@ as $$ begin new.updated_at = now(); return new; end; $$;
 
 create or replace function private.bump_workspace_version()
 returns trigger language plpgsql security definer set search_path = ''
-as $
+as $$
 begin
   if tg_op = 'DELETE' then
     update public.workspaces set state_version = state_version + 1, updated_at = now()
@@ -272,7 +272,7 @@ begin
     return new;
   end if;
 end;
-$;
+$$;
 
 create or replace function private.bump_decision_version()
 returns trigger language plpgsql set search_path = ''
