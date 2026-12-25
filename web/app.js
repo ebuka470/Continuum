@@ -183,6 +183,55 @@ function renderDecisions(items) {
         catch(e){notify(e.message,true);reject.disabled=false;}
       });
       actions.append(confirm,reject); card.append(actions);
+    } else if (item.status === "confirmed") {
+      const actions = node("div","record-actions");
+      const supersede = node("button","quiet","Supersede");
+      supersede.addEventListener("click", () => {
+        supersede.disabled = true;
+        const form = node("form","inline-form");
+        const titleLabel = node("label","","Replacement decision");
+        const titleInput = document.createElement("input");
+        titleInput.required = true;
+        titleInput.maxLength = 240;
+        titleInput.value = item.title;
+        titleLabel.append(titleInput);
+        const descriptionLabel = node("label","","Replacement details");
+        const descriptionInput = document.createElement("textarea");
+        descriptionInput.rows = 2;
+        descriptionInput.maxLength = 12000;
+        descriptionInput.value = item.description || "";
+        descriptionLabel.append(descriptionInput);
+        const reasonLabel = node("label","","Why is this decision changing?");
+        const reasonInput = document.createElement("input");
+        reasonInput.required = true;
+        reasonInput.maxLength = 4000;
+        reasonLabel.append(reasonInput);
+        const submit = node("button","primary","Create confirmed successor");
+        submit.type = "submit";
+        form.append(titleLabel,descriptionLabel,reasonLabel,submit);
+        form.addEventListener("submit", async event => {
+          event.preventDefault();
+          if (!confirm("This creates a new confirmed decision and marks the current decision as superseded. Continue?")) return;
+          submit.disabled = true;
+          try {
+            await api("/api/decisions/" + item.id + "/supersede", {
+              method:"POST",
+              body:JSON.stringify({
+                title:titleInput.value.trim(),
+                description:descriptionInput.value,
+                category:item.category || "general",
+                source_platform:"user",
+                reason:reasonInput.value.trim()
+              })
+            });
+            notify("Decision superseded. The successor is now confirmed.");
+            await refreshWorkspace();
+          } catch(error) { notify(error.message,true); submit.disabled = false; }
+        });
+        card.append(form);
+      });
+      actions.append(supersede);
+      card.append(actions);
     }
     target.append(card);
   }
