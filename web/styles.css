@@ -24,3 +24,5 @@
 .onboarding-form .primary{width:100%;margin-top:6px}
 .optional{font-size:10px;color:#98a2b3;font-weight:400}
 @media(max-width:680px){.login-layout{grid-template-columns:1fr;gap:16px;padding:20px 0}.auth-card{justify-self:stretch;max-width:none;padding:19px}.intro h2{font-size:36px}.onboarding-card{margin:20px 0;padding:19px}}
+
+[hidden]{display:none!important}
