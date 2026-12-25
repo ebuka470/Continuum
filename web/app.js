@@ -84,43 +84,15 @@ async function signIn(email, password) {
   token = data.access_token;
   refreshToken = data.refresh_token || null;
 }
+async function signUp(email,password){const response=await fetch(SUPABASE_URL+"/auth/v1/signup",{method:"POST",headers:{"Content-Type":"application/json",apikey:SUPABASE_KEY},body:JSON.stringify({email,password})});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.msg||data.message||"Could not create your account.");if(data.access_token){token=data.access_token;refreshToken=data.refresh_token||null;return true;}return false;}
+function setAuthMode(mode){const signup=mode==="signup";$("auth-title").textContent=signup?"Create your account":"Welcome back";$("auth-subtitle").textContent=signup?"Start with your email and a password.":"Sign in to continue to your workspace.";$("auth-submit").textContent=signup?"Create account":"Sign in";$("password").autocomplete=signup?"new-password":"current-password";$("signin-tab").classList.toggle("active",!signup);$("signup-tab").classList.toggle("active",signup);$("signin-tab").setAttribute("aria-selected",String(!signup));$("signup-tab").setAttribute("aria-selected",String(signup));$("auth-footnote").replaceChildren(document.createTextNode(signup?"Already have an account? ":"New to Continuum? "));const link=node("button","inline-link",signup?"Sign in":"Create an account");link.type="button";link.addEventListener("click",()=>setAuthMode(signup?"signin":"signup"));$("auth-footnote").append(link);$("login-error").textContent="";}
 function signedIn(show) {
   $("login-view").hidden = show;
   $("app-view").hidden = !show;
   $("sign-out").hidden = !show;
   $("connection-state").textContent = show ? "Connected securely" : "Not connected";
 }
-async function loadWorkspaces() {
-  const result = await api("/api/workspaces");
-  const select = $("workspace-select");
-  select.replaceChildren();
-  for (const workspace of result.workspaces || []) {
-    const option = node("option", "", workspace.name);
-    option.value = workspace.id;
-    select.append(option);
-  }
-  select.disabled = !select.options.length;
-  if (!select.options.length) {
-    workspaceId = null;
-    $("page-title").textContent = "Create your first workspace";
-    const form = node("form","panel");
-    form.innerHTML = '<h2>Start a project</h2><label>Workspace name<input id="first-workspace-name" required maxlength="120"></label><label>Project goal<textarea id="first-workspace-goal" rows="3"></textarea></label><button class="primary" type="submit">Create workspace</button>';
-    $("app-view").prepend(form);
-    form.addEventListener("submit", async e => {
-      e.preventDefault();
-      try {
-        const name = $("first-workspace-name").value.trim();
-        const goal = $("first-workspace-goal").value.trim();
-        await api("/api/workspaces",{method:"POST",body:JSON.stringify({name,goal})});
-        form.remove();
-        await loadWorkspaces();
-      } catch (error) { notify(error.message,true); }
-    });
-    return;
-  }
-  workspaceId = select.value;
-  await refreshWorkspace();
-}
+async function loadWorkspaces(){const result=await api("/api/workspaces");const select=$("workspace-select");select.replaceChildren();for(const workspace of result.workspaces||[]){const option=node("option","",workspace.name);option.value=workspace.id;select.append(option);}select.disabled=!select.options.length;const sections=document.querySelectorAll("#app-view > .section-grid, #app-view > .section-panel");if(!select.options.length){workspaceId=null;$("page-title").textContent="Create your first workspace";$("onboarding-view").hidden=false;$("overview").hidden=true;sections.forEach(el=>el.hidden=true);return;}$("onboarding-view").hidden=true;$("overview").hidden=false;sections.forEach(el=>el.hidden=false);workspaceId=select.value;await refreshWorkspace();}
 async function refreshWorkspace() {
   if (!workspaceId) return;
   const result = await api("/api/workspaces/" + encodeURIComponent(workspaceId) + "/state");
@@ -320,13 +292,9 @@ async function loadHistory(){
     card.append(top);target.append(card);
   }
 }
-$("login-form").addEventListener("submit",async e=>{
-  e.preventDefault();$("login-error").textContent="";
-  const submit=e.submitter;submit.disabled=true;
-  try{await signIn($("email").value.trim(),$("password").value);signedIn(true);try{await registerDevice();}catch(deviceError){notify("Device status could not be updated: "+deviceError.message,true);}await loadWorkspaces();if(!workspaceId)await loadDevices();}
-  catch(error){token=null;refreshToken=null;$("login-error").textContent=error.message;signedIn(false);}
-  finally{submit.disabled=false;}
-});
+let authMode="signin";$("signin-tab").addEventListener("click",()=>setAuthMode("signin"));$("signup-tab").addEventListener("click",()=>setAuthMode("signup"));$("switch-signup").addEventListener("click",()=>setAuthMode("signup"));
+$("login-form").addEventListener("submit",async e=>{e.preventDefault();$("login-error").className="error";$("login-error").textContent="";const submit=$("auth-submit");submit.disabled=true;try{if(authMode==="signup"){const active=await signUp($("email").value.trim(),$("password").value);if(!active){$("login-error").className="auth-message";$("login-error").textContent="Account created. Check your email for a confirmation link, then return here to sign in.";return;}}else{await signIn($("email").value.trim(),$("password").value);}signedIn(true);try{await registerDevice();}catch(deviceError){notify("Device status could not be updated: "+deviceError.message,true);}await loadWorkspaces();}catch(error){token=null;refreshToken=null;$("login-error").textContent=error instanceof TypeError?"Could not reach the sign-in service. Check your connection or try another browser/network.":error.message;signedIn(false);}finally{submit.disabled=false;}});
+$("first-workspace-form").addEventListener("submit",async e=>{e.preventDefault();const submit=e.submitter;submit.disabled=true;try{await api("/api/workspaces",{method:"POST",body:JSON.stringify({name:$("first-workspace-name").value.trim(),goal:$("first-workspace-goal").value.trim()})});notify("Workspace created. Your project is ready.");await loadWorkspaces();}catch(error){notify(error.message,true);}finally{submit.disabled=false;}});
 $("sign-out").addEventListener("click",()=>{token=null;refreshToken=null;workspaceId=null;signedIn(false);$("password").value="";$("page-title").textContent="Welcome to Continuum";notify("Signed out.");});
 $("workspace-select").addEventListener("change",async e=>{workspaceId=e.target.value;try{await refreshWorkspace();}catch(err){notify(err.message,true);}});
 $("new-decision-toggle").addEventListener("click",()=>$("decision-form").hidden=!$("decision-form").hidden);
