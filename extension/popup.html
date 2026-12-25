@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Continuum</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <main class="app">
+    <header class="brand"><div class="mark">C</div><div><h1>Continuum</h1><p>Keep the thread. Keep the decisions.</p></div></header>
+    <p id="status" class="status" role="status" aria-live="polite">Connect to your Continuum workspace.</p>
+
+    <section id="login-panel" class="panel">
+      <h2>Sign in</h2>
+      <form id="login-form">
+        <label>Email<input id="email" type="email" autocomplete="username" required></label>
+        <label>Password<input id="password" type="password" autocomplete="current-password" required></label>
+        <button type="submit">Sign in</button>
+      </form>
+    </section>
+
+    <section id="workspace-panel" class="panel" hidden>
+      <div class="section-heading"><h2>Your workspace</h2><button id="sign-out" class="quiet" type="button">Sign out</button></div>
+      <label>Save to<select id="workspace" required></select></label>
+      <div class="capture-actions"><button id="capture-selection" class="secondary" type="button">Capture selected text</button><span id="capture-count">Nothing captured</span></div>
+      <label>Review before saving<textarea id="capture-text" rows="7" maxlength="100000" placeholder="Select text on the current page, or paste context here. Nothing is sent until you press Save capture."></textarea></label>
+      <label>Source platform<select id="platform"><option value="chatgpt">ChatGPT</option><option value="claude">Claude</option><option value="gemini">Gemini</option><option value="other">Other</option></select></label>
+      <button id="save-capture" type="button">Save capture</button>
+      <div class="review-heading"><h2>Decision candidates</h2><button id="refresh-candidates" class="quiet" type="button">Refresh</button></div>
+      <p class="hint">Extracted suggestions stay pending until you review them. Creating a proposed decision does not confirm it.</p>
+      <div id="candidate-list" class="candidate-list"><p class="hint">No candidates loaded yet.</p></div>
+      <hr>
+      <h2>Build a context pack</h2>
+      <label>What are you working on?<textarea id="task" rows="3" maxlength="4000" placeholder="Describe the task you want to continue…"></textarea></label>
+      <label>Prepare for<select id="target"><option value="generic">Any AI assistant</option><option value="chatgpt">ChatGPT</option><option value="claude">Claude</option><option value="gemini">Gemini</option></select></label>
+      <button id="build-pack" class="secondary" type="button">Generate context pack</button>
+      <div id="pack-result" hidden><label>Ready to copy<textarea id="pack-content" rows="8" readonly></textarea></label><button id="copy-pack" class="secondary" type="button">Copy context pack</button></div>
+    </section>
+    <footer>Nothing is captured or uploaded without your action.</footer>
+  </main>
+  <script src="popup.js"></script>
+</body>
+</html>

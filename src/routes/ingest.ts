@@ -7,6 +7,17 @@ import { detectDecisionDrift } from '../domain/drift.js';
 import { extractDecisionCandidates } from '../services/extraction.js';
 
 export async function ingestRoutes(app: FastifyInstance) {
+  app.get('/api/workspaces/:workspaceId/candidates', async (request, reply) => {
+    const params = z.object({ workspaceId: uuidSchema }).safeParse(request.params);
+    if (!params.success) return reply.code(400).send({ error: 'validation_error' });
+    const { client } = request.auth!;
+    const { data, error } = await client.from('decision_candidates').select('*')
+      .eq('workspace_id', params.data.workspaceId).eq('status', 'pending')
+      .order('created_at', { ascending: false }).limit(50);
+    if (error) return reply.code(400).send({ error: 'database_error', message: error.message });
+    return { candidates: data };
+  });
+
   app.post('/api/ingest', async (request, reply) => {
     const parsed = ingestSchema.safeParse(request.body);
     if (!parsed.success) return reply.code(400).send({ error: 'validation_error', details: parsed.error.flatten() });

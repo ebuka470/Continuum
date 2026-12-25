@@ -1,0 +1,19 @@
+{
+  "manifest_version": 3,
+  "name": "Continuum — Context Bridge",
+  "version": "0.1.0",
+  "description": "Capture selected conversation context with your explicit approval and carry decisions across AI tools.",
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "storage"
+  ],
+  "host_permissions": [
+    "https://continuum-core.onrender.com/*",
+    "https://*.supabase.co/*"
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Continuum"
+  }
+}
