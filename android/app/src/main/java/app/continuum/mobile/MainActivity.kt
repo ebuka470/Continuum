@@ -26,6 +26,7 @@ import java.util.concurrent.Executors
 class MainActivity : Activity() {
   private val executor = Executors.newSingleThreadExecutor()
   private var accessToken: String? = null
+  private var refreshToken: String? = null
   private var workspaces = JSONArray()
   private lateinit var root: LinearLayout
   private lateinit var status: TextView
@@ -115,8 +116,10 @@ class MainActivity : Activity() {
       val body = JSONObject().put("email", address).put("password", secret)
       val response = request("POST", "$supabaseUrl/auth/v1/token?grant_type=password", body, null, true)
       val token = response.optString("access_token")
-      if (token.isBlank()) error("Sign-in did not return an access token.")
+      val refresh = response.optString("refresh_token")
+      if (token.isBlank() || refresh.isBlank()) error("Sign-in did not return a complete session.")
       accessToken = token
+      refreshToken = refresh
       val result = request("GET", "$apiBase/api/workspaces", null, token)
       val list = result.optJSONArray("workspaces") ?: JSONArray()
       runOnUiThread {
@@ -241,7 +244,14 @@ class MainActivity : Activity() {
     return if (index in 0 until workspaces.length()) workspaces.optJSONObject(index)?.optString("id").orEmpty() else ""
   }
 
-  private fun request(method: String, url: String, body: JSONObject?, token: String?, authEndpoint: Boolean = false): JSONObject {
+  private fun request(
+    method: String,
+    url: String,
+    body: JSONObject?,
+    token: String?,
+    authEndpoint: Boolean = false,
+    retried: Boolean = false
+  ): JSONObject {
     val connection = (URL(url).openConnection() as HttpURLConnection).apply {
       requestMethod = method
       connectTimeout = 15000
@@ -260,8 +270,29 @@ class MainActivity : Activity() {
     val responseText = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
     connection.disconnect()
     val json = if (responseText.isBlank()) JSONObject() else JSONObject(responseText)
+    if (code == 401 && token != null && !authEndpoint && !retried && refreshToken != null) {
+      val refreshedToken = refreshSession()
+      return request(method, url, body, refreshedToken, authEndpoint = false, retried = true)
+    }
     if (code !in 200..299) throw IllegalStateException(json.optString("message", json.optString("error", "Request failed ($code)")))
     return json
+  }
+
+  private fun refreshSession(): String {
+    val currentRefreshToken = refreshToken ?: error("Your session expired. Please sign in again.")
+    val response = request(
+      "POST",
+      "$supabaseUrl/auth/v1/token?grant_type=refresh_token",
+      JSONObject().put("refresh_token", currentRefreshToken),
+      null,
+      authEndpoint = true,
+      retried = true
+    )
+    val nextAccessToken = response.optString("access_token")
+    if (nextAccessToken.isBlank()) error("Your session expired. Please sign in again.")
+    accessToken = nextAccessToken
+    refreshToken = response.optString("refresh_token").ifBlank { currentRefreshToken }
+    return nextAccessToken
   }
 
   private fun runNetwork(action: () -> Unit) {
@@ -273,11 +304,12 @@ class MainActivity : Activity() {
 
   private fun signOut() {
     accessToken = null
+    refreshToken = null
     signedInPanel.visibility = android.view.View.GONE
     email.visibility = android.view.View.VISIBLE
     password.visibility = android.view.View.VISIBLE
     password.setText("")
-    setStatus("Signed out. The access token was held only in memory.")
+    setStatus("Signed out. Session credentials were held only in memory.")
   }
 
   private fun setStatus(message: String, error: Boolean = false) {
