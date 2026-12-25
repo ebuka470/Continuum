@@ -52,7 +52,7 @@ create table public.decisions (
   updated_at timestamptz not null default now(),
   constraint confirmed_metadata_consistent check (
     (status <> 'confirmed') or (confirmed_by is not null and confirmed_at is not null)
-  ),
+  )
 );
 
 create table public.decision_versions (
@@ -270,7 +270,7 @@ $$;
 
 create or replace function private.bump_decision_version()
 returns trigger language plpgsql set search_path = ''
-as $ begin new.version = old.version + 1; return new; end; $;
+as $ begin new.version := old.version + 1; return new; end; $;
 
 create or replace function private.audit_decision_change()
 returns trigger language plpgsql security definer set search_path = ''
@@ -304,6 +304,10 @@ begin
 end;
 $$;
 revoke all on function private.audit_decision_change() from public;
+revoke all on function private.bump_workspace_version() from public;
+revoke all on function private.bump_decision_version() from public;
+revoke all on function private.set_updated_at() from public;
+revoke all on function private.guard_confirmed_decision() from public;
 
 create or replace function private.guard_confirmed_decision()
 returns trigger language plpgsql set search_path = ''
@@ -311,6 +315,17 @@ as $$
 begin
   if old.status = 'confirmed' and new.status not in ('confirmed','superseded') then
     raise exception 'A confirmed decision can only remain confirmed or be superseded'
+      using errcode = '23514';
+  end if;
+  if old.status = 'confirmed' and new.status = 'confirmed' and (
+    new.title is distinct from old.title
+    or new.description is distinct from old.description
+    or new.category is distinct from old.category
+    or new.source_platform is distinct from old.source_platform
+    or new.reason is distinct from old.reason
+    or new.previous_decision_id is distinct from old.previous_decision_id
+  ) then
+    raise exception 'Confirmed decisions are immutable; create a superseding decision instead'
       using errcode = '23514';
   end if;
   if old.status = 'superseded' then
@@ -382,7 +397,7 @@ create policy members_delete on public.workspace_members for delete to authentic
 do $$
 declare t text;
 begin
-  foreach t in array array['decisions','constraints','rejected_options','open_questions','implementation_items','ingestion_events','decision_candidates','drift_alerts','context_packs','connected_platforms'] loop
+  foreach t in array array['constraints','rejected_options','open_questions','implementation_items','ingestion_events','decision_candidates','drift_alerts','context_packs','connected_platforms'] loop
     execute format('create policy %I on public.%I for select to authenticated using (private.is_workspace_member(workspace_id))', t || '_select', t);
     execute format('create policy %I on public.%I for insert to authenticated with check (private.can_edit_workspace(workspace_id))', t || '_insert', t);
     execute format('create policy %I on public.%I for update to authenticated using (private.can_edit_workspace(workspace_id)) with check (private.can_edit_workspace(workspace_id))', t || '_update', t);
@@ -390,8 +405,14 @@ begin
   end loop;
 end $$;
 
+create policy decisions_select on public.decisions for select to authenticated using (private.is_workspace_member(workspace_id));
+create policy decisions_insert on public.decisions for insert to authenticated with check (private.can_edit_workspace(workspace_id));
+create policy decisions_update on public.decisions for update to authenticated using (private.can_edit_workspace(workspace_id)) with check (private.can_edit_workspace(workspace_id));
+-- No DELETE policy for decisions: the lifecycle is append/supersede, not destructive deletion.
+
 create policy history_events_select on public.history_events for select to authenticated using (private.is_workspace_member(workspace_id));
-create policy history_events_insert on public.history_events for insert to authenticated with check (private.can_edit_workspace(workspace_id));
+create policy history_events_insert on public.history_events for insert to authenticated
+  with check (private.can_edit_workspace(workspace_id) and actor_id = (select auth.uid()));
 -- No UPDATE or DELETE policies for the append-only project history.
 
 create policy decision_versions_select on public.decision_versions for select to authenticated using (private.is_workspace_member(workspace_id));
