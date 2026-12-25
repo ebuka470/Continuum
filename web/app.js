@@ -3,6 +3,8 @@ const SUPABASE_URL = "https://zvpnedbwvgdscoxnsqtu.supabase.co";
 const SUPABASE_KEY = "sb_publishable_IfnXzc5hURlYkBqoQSYJyg_xvFiBbme";
 const $ = (id) => document.getElementById(id);
 let token = null;
+let refreshToken = null;
+let refreshPromise = null;
 let workspaceId = null;
 let toastTimer;
 
@@ -23,11 +25,37 @@ function node(tag, className, text) {
 function empty(target, message) { target.replaceChildren(node("p", "empty", message)); }
 function pill(status) { return node("span", "pill " + String(status || "").toLowerCase(), status || "unknown"); }
 
-async function api(path, options = {}) {
+async function refreshSession() {
+  if (!refreshToken) throw new Error("Your session expired. Please sign in again.");
+  if (!refreshPromise) {
+    refreshPromise = (async () => {
+      const response = await fetch(SUPABASE_URL + "/auth/v1/token?grant_type=refresh_token", {
+        method:"POST",
+        headers:{"Content-Type":"application/json", apikey:SUPABASE_KEY},
+        body:JSON.stringify({refresh_token:refreshToken})
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.access_token) {
+        token = null;
+        refreshToken = null;
+        throw new Error("Your session expired. Please sign in again.");
+      }
+      token = data.access_token;
+      refreshToken = data.refresh_token || refreshToken;
+    })().finally(() => { refreshPromise = null; });
+  }
+  return refreshPromise;
+}
+async function api(path, options = {}, retried = false) {
+  const usedToken = token;
   const response = await fetch(API + path, {
     ...options,
-    headers: { "Content-Type":"application/json", ...(token ? {Authorization:"Bearer " + token} : {}), ...(options.headers || {}) }
+    headers: { "Content-Type":"application/json", ...(usedToken ? {Authorization:"Bearer " + usedToken} : {}), ...(options.headers || {}) }
   });
+  if (response.status === 401 && !retried && refreshToken) {
+    if (token === usedToken) await refreshSession();
+    return api(path, options, true);
+  }
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(data.message || data.error || "Request failed (" + response.status + ")");
   return data;
@@ -40,6 +68,7 @@ async function signIn(email, password) {
   const data = await response.json().catch(() => ({}));
   if (!response.ok || !data.access_token) throw new Error(data.msg || data.message || "Sign-in failed.");
   token = data.access_token;
+  refreshToken = data.refresh_token || null;
 }
 function signedIn(show) {
   $("login-view").hidden = show;
@@ -214,10 +243,10 @@ $("login-form").addEventListener("submit",async e=>{
   e.preventDefault();$("login-error").textContent="";
   const submit=e.submitter;submit.disabled=true;
   try{await signIn($("email").value.trim(),$("password").value);signedIn(true);await loadWorkspaces();}
-  catch(error){token=null;$("login-error").textContent=error.message;signedIn(false);}
+  catch(error){token=null;refreshToken=null;$("login-error").textContent=error.message;signedIn(false);}
   finally{submit.disabled=false;}
 });
-$("sign-out").addEventListener("click",()=>{token=null;workspaceId=null;signedIn(false);$("password").value="";$("page-title").textContent="Welcome to Continuum";notify("Signed out.");});
+$("sign-out").addEventListener("click",()=>{token=null;refreshToken=null;workspaceId=null;signedIn(false);$("password").value="";$("page-title").textContent="Welcome to Continuum";notify("Signed out.");});
 $("workspace-select").addEventListener("change",async e=>{workspaceId=e.target.value;try{await refreshWorkspace();}catch(err){notify(err.message,true);}});
 $("new-decision-toggle").addEventListener("click",()=>$("decision-form").hidden=!$("decision-form").hidden);
 $("cancel-decision").addEventListener("click",()=>$("decision-form").hidden=true);
