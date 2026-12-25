@@ -11,7 +11,7 @@ let toastTimer;
 function notify(message, error = false) {
   const el = $("toast");
   el.textContent = message;
-  el.style.background = error ? "#8f2525" : "#172033";
+  el.style.background = error ? "var(--red)" : "var(--nav)";
   el.classList.add("show");
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => el.classList.remove("show"), 3200);
@@ -29,6 +29,8 @@ const themePreference = (() => { try { return localStorage.getItem("continuum_th
 function applyTheme(theme) {
   const selected = theme === "light" || theme === "dark" ? theme : (window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light");
   document.documentElement.dataset.theme = selected;
+  const themeColor = document.querySelector('meta[name="theme-color"]');
+  if (themeColor) themeColor.content = selected === "dark" ? "#1e201e" : "#f4f1eb";
   const button = $("theme-toggle");
   if (button) {
     button.querySelector(".theme-glyph").textContent = selected === "dark" ? "☼" : "◐";
