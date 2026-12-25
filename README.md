@@ -104,7 +104,7 @@ GitHub Actions runs the API tests/build and validates the Chrome extension. A se
 ## Current limitations
 
 - There is no direct OAuth integration with ChatGPT, Claude or Gemini; context packs are reviewed and pasted/shared by the user.
-- Access-token refresh and long-lived session management still need a dedicated pass.
+- Access tokens refresh automatically during an active session. The web dashboard keeps tokens in memory, the extension uses browser-session storage, and Android keeps tokens in memory; reloading the web app or restarting Android requires signing in again.
 - The Chrome extension has not yet had a full manual Chrome end-to-end verification.
 - The Android app has not yet had a full device/emulator end-to-end verification.
 - Gemini extraction needs a live authenticated ingest test using a real user-approved capture.
