@@ -5,6 +5,7 @@ The first Android companion milestone is a native Kotlin app using platform view
 ## Included
 - Email/password sign-in through Supabase Auth.
 - Workspace listing through the authenticated Continuum API.
+- Registers the Android companion as a connected device when signing in.
 - Android Sharesheet target for text shared intentionally from another app.
 - A review screen and a separate confirmation before upload.
 - Pending candidate review, proposed-decision creation, and dismissal.
