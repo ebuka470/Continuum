@@ -1,6 +1,6 @@
 const API_BASE = "https://continuum-core.onrender.com";
 const SUPABASE_URL = "https://zvpnedbwvgdscoxnsqtu.supabase.co";
-const SUPABASE_PUBLISHABLE_KEY = "REPLACE_WITH_SUPABASE_PUBLISHABLE_KEY";
+const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_IfnXzc5hURlYkBqoQSYJyg_xvFiBbme";
 
 const $ = (id) => document.getElementById(id);
 const status = (message, error = false) => {
