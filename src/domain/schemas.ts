@@ -22,7 +22,11 @@ export const ingestSchema = z.object({
   source_platform: platformSchema,
   source_conversation: z.string().max(500).optional(),
   content: z.string().min(1).max(100000),
-  metadata: z.record(z.string(), z.unknown()).optional().default({})
+  metadata: z.object({
+    capture_method: z.string().max(40).optional(),
+    client_version: z.string().max(40).optional(),
+    device_id: uuidSchema.optional()
+  }).strict().optional().default({})
 });
 export const contextSchema = z.object({
   workspace_id: uuidSchema,
