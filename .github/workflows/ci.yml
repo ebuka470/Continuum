@@ -18,7 +18,8 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
-      - name: Validate Chrome extension manifest and JavaScript
+      - name: Validate web dashboard and Chrome extension JavaScript
         run: |
           node -e "JSON.parse(require('node:fs').readFileSync('extension/manifest.json', 'utf8'))"
+          node --check web/app.js
           node --check extension/popup.js
