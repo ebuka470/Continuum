@@ -31,6 +31,7 @@ document.querySelector('#run').onclick=async()=>{
   const {data,error}=await supabase.auth.signInWithPassword({email:document.querySelector('#email').value,password:document.querySelector('#password').value});
   if(error) throw error;
   const token=data.session.access_token;log('PASS: Supabase sign-in');
+  const authContext=await api('/api/auth-context',token);log('AUTH CONTEXT: '+JSON.stringify(authContext));
   const ws=await api('/api/workspaces',token,'POST',{name:'Continuum Phase 1 Verification',description:'Temporary verification workspace',goal:'Validate Phase 1 API lifecycle'});
   workspaceId=ws.workspace.id;log('PASS: workspace created ('+workspaceId+')');
   const d=await api('/api/workspaces/'+workspaceId+'/decisions',token,'POST',{title:'Phase 1 verification decision',description:'Temporary test record',category:'verification',reason:'Created by the Phase 1 test harness'});
