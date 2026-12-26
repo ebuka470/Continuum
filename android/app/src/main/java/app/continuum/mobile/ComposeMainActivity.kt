@@ -351,7 +351,7 @@ class ComposeMainActivity : ComponentActivity() {
       val sources = api.authorized("GET", "/api/sources?workspace_id=$workspaceId", null, accessToken!!)
       arrayOf(devices, history, connections, sources)
     }
-    val deviceArray = pair.first.optJSONArray("devices") ?: JSONArray()
+    val deviceArray = pair[0].optJSONArray("devices") ?: JSONArray()
     val eventArray = pair[1].optJSONArray("events") ?: JSONArray()
     val versionArray = pair[1].optJSONArray("decision_versions") ?: JSONArray()
     val connectionArray = pair[2].optJSONArray("connections") ?: JSONArray()
