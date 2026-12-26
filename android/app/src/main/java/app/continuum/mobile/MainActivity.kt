@@ -187,13 +187,15 @@ class MainActivity : Activity() {
     val hero = card()
     hero.addView(label("YOUR CONTINUITY SPACE"))
     hero.addView(TextView(this).apply {
-      text = "Your thinking, carried forward."
+      text = "A clear thread through every conversation."
       textSize = 23f
       typeface = Typeface.create("serif", Typeface.NORMAL)
       setTextColor(inkColor())
       setPadding(0, dp(6), 0, dp(8))
     })
-    hero.addView(bodyText("Review new suggestions before they become part of your shared project memory."))
+    hero.addView(bodyText("Decisions, constraints and open questions stay connected. Your next assistant gets the context, not a blank page."))
+    hero.addView(label("THE PROJECT THREAD"))
+    hero.addView(contextConstellation())
     addButton(hero, "Review pending suggestions", ::loadCandidates)
     homeSection.addView(hero, cardParams())
     val sync = card()
@@ -482,6 +484,45 @@ class MainActivity : Activity() {
     }
   }
 
+  private fun contextConstellation(): View {
+    val canvas = LinearLayout(this).apply {
+      orientation = LinearLayout.VERTICAL
+      setPadding(dp(13), dp(13), dp(13), dp(13))
+      background = rounded(if (darkMode) 0xFF18211C.toInt() else 0xFF252D27.toInt(), 14)
+    }
+    canvas.addView(TextView(this).apply {
+      text = "PROJECT CONTEXT  /  LIVE MAP"
+      textSize = 9f
+      letterSpacing = .14f
+      setTypeface(null, Typeface.BOLD)
+      setTextColor(if (darkMode) 0xFFA5B9A3.toInt() else 0xFFC5CDBD.toInt())
+      setPadding(0, 0, 0, dp(9))
+    })
+    val nodes = listOf(
+      "DECISIONS" to "Confirmed direction",
+      "CONSTRAINTS" to "What must remain true",
+      "OPEN QUESTIONS" to "What needs resolving"
+    )
+    nodes.forEachIndexed { index, pair ->
+      val line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL }
+      addViewDot(line, if (index == 0) 0xFFD09275.toInt() else 0xFFA5B9A3.toInt())
+      val copy = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(10), 0, 0, 0) }
+      copy.addView(TextView(this).apply { text = pair.first; textSize = 8.5f; letterSpacing = .12f; setTypeface(null, Typeface.BOLD); setTextColor(0xFFD8D9CF.toInt()) })
+      copy.addView(TextView(this).apply { text = pair.second; textSize = 12f; setTextColor(0xFFF3F0E7.toInt()) })
+      line.addView(copy, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+      line.addView(TextView(this).apply { text = "↗"; textSize = 15f; setTextColor(0xFFB6C1B3.toInt()) })
+      canvas.addView(line, matchWidth().apply { bottomMargin = dp(8) })
+      if (index < nodes.lastIndex) canvas.addView(View(this).apply { setBackgroundColor(0xFF59665A.toInt()) }, LinearLayout.LayoutParams(dp(1), dp(10)).apply { leftMargin = dp(8) })
+    }
+    return canvas
+  }
+
+  private fun addViewDot(parent: LinearLayout, color: Int) {
+    parent.addView(View(this).apply {
+      background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(color) }
+    }, LinearLayout.LayoutParams(dp(10), dp(10)))
+  }
+
   private fun card() = LinearLayout(this).apply {
     orientation = LinearLayout.VERTICAL
     setPadding(dp(17), dp(16), dp(17), dp(16))
@@ -495,7 +536,7 @@ class MainActivity : Activity() {
     parent.addView(bodyText(subtitle), matchWidth())
   }
 
-  private fun serifText(value: String, size: Float = 21f) = TextView(this).apply {
+  private fun serifText(value: String, size: Float = 23f) = TextView(this).apply {
     text = value; textSize = size; typeface = Typeface.create("serif", Typeface.NORMAL)
     setTextColor(inkColor()); setPadding(0, 8, 0, 7)
   }
@@ -848,16 +889,16 @@ class MainActivity : Activity() {
     if (pending > 0) setStatus("$pending approved capture(s) waiting for secure background sync.")
   }
 
-  private fun terracottaColor() = if (darkMode) 0xFFC17A61.toInt() else 0xFF96533F.toInt()
+  private fun terracottaColor() = if (darkMode) 0xFFD09275.toInt() else 0xFFA45F48.toInt()
 
-  private fun bgColor() = if (darkMode) 0xFF171916.toInt() else 0xFFF4F1EB.toInt()
-  private fun surfaceColor() = if (darkMode) 0xFF222520.toInt() else 0xFFFFFEFB.toInt()
-  private fun statusColor() = if (darkMode) 0xFF2B2E28.toInt() else 0xFFEEE9E0.toInt()
-  private fun insetColor() = if (darkMode) 0xFF30332D.toInt() else 0xFFF8F6F1.toInt()
-  private fun inkColor() = if (darkMode) 0xFFF2EFE8.toInt() else 0xFF282722.toInt()
-  private fun mutedColor() = if (darkMode) 0xFFB3B0A6.toInt() else 0xFF706D64.toInt()
+  private fun bgColor() = if (darkMode) 0xFF171C19.toInt() else 0xFFF2EFE8.toInt()
+  private fun surfaceColor() = if (darkMode) 0xFF202722.toInt() else 0xFFFAF8F3.toInt()
+  private fun statusColor() = if (darkMode) 0xFF2B352E.toInt() else 0xFFE9E4DA.toInt()
+  private fun insetColor() = if (darkMode) 0xFF2B352E.toInt() else 0xFFECE7DD.toInt()
+  private fun inkColor() = if (darkMode) 0xFFF0EEE5.toInt() else 0xFF252821.toInt()
+  private fun mutedColor() = if (darkMode) 0xFFB7C0B5.toInt() else 0xFF656A60.toInt()
   private fun hintColor() = if (darkMode) 0xFF96958C.toInt() else 0xFF858176.toInt()
-  private fun sageColor() = if (darkMode) 0xFFA0B099.toInt() else 0xFF647767.toInt()
+  private fun sageColor() = if (darkMode) 0xFFA5B9A3.toInt() else 0xFF708574.toInt()
 
   private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
