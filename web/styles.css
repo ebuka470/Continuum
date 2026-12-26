@@ -10,7 +10,7 @@
   --red:#a34c43;--red-soft:#f5e7e4;--nav:#282a26;--nav-ink:#f7f3eb;--nav-muted:#b6b1a6;
   --shadow:0 12px 36px rgba(48,40,29,.055);--shadow-soft:0 3px 12px rgba(48,40,29,.045);
   --radius-sm:8px;--radius-md:13px;--radius-lg:19px;--radius-xl:25px;
-  --space-1:4px;--space-2:8px;--space-3:12px;--space-4:16px;--space-5:20px;--space-6:24px;--space-8:32px;--space-10:40px;
+  --space-1:4px;--space-2:8px;--space-3:12px;--space-4:16px;--space-5:20px;--space-6:24px;--space-8:32px;--space-10:40px;--type-display:36px;--type-page-title:29px;--type-section:21px;--type-card:17px;--type-body:15px;--type-supporting:13px;--type-label:12px;
   font-family:var(--font-ui);color:var(--ink);background:var(--canvas);font-synthesis:none;text-rendering:optimizeLegibility;
 }
 :root[data-theme="dark"]{
@@ -461,3 +461,12 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
  html{scroll-behavior:auto}
  *,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
 }
+
+/* Semantic typography scale mirrored by Android FlowTypography */
+:root{--type-display:36px;--type-page-title:29px;--type-section:21px;--type-card:17px;--type-body:15px;--type-supporting:13px;--type-label:12px}
+.topbar h1{font-size:clamp(28px,3vw,var(--type-display))}
+.section-head h2,.panel h2{font-size:var(--type-section)}
+.record h3,.connection-method h3{font-size:var(--type-card)}
+body{font-size:var(--type-body)}
+.muted,.supporting{font-size:var(--type-supporting)}
+.eyebrow,.field-label{font-size:var(--type-label)}
