@@ -45,6 +45,13 @@ class MainActivity : Activity() {
   private lateinit var task: EditText
   private lateinit var target: Spinner
   private lateinit var signedInPanel: LinearLayout
+  private lateinit var homeSection: LinearLayout
+  private lateinit var captureSection: LinearLayout
+  private lateinit var handoffSection: LinearLayout
+  private lateinit var navBar: LinearLayout
+  private lateinit var homeTab: TextView
+  private lateinit var captureTab: TextView
+  private lateinit var handoffTab: TextView
 
   private val apiBase = "https://continuum-core.onrender.com"
   private val supabaseUrl = "https://zvpnedbwvgdscoxnsqtu.supabase.co"
@@ -68,14 +75,32 @@ class MainActivity : Activity() {
   }
 
   private fun buildUi() {
+    val shell = LinearLayout(this).apply {
+      orientation = LinearLayout.VERTICAL
+      setBackgroundColor(0xFFF4F1EB.toInt())
+    }
     val scroll = ScrollView(this)
     root = LinearLayout(this).apply {
       orientation = LinearLayout.VERTICAL
-      setPadding(36, 40, 36, 32)
+      setPadding(24, 24, 24, 20)
       setBackgroundColor(0xFFF4F1EB.toInt())
     }
     scroll.addView(root)
-    setContentView(scroll)
+    shell.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+    navBar = LinearLayout(this).apply {
+      orientation = LinearLayout.HORIZONTAL
+      visibility = android.view.View.GONE
+      setPadding(10, 8, 10, 8)
+      background = rounded(0xFFFFFFFF.toInt(), 18)
+    }
+    homeTab = navTab("Home") { showSection("home") }
+    captureTab = navTab("Capture") { showSection("capture") }
+    handoffTab = navTab("Handoff") { showSection("handoff") }
+    navBar.addView(homeTab, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+    navBar.addView(captureTab, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+    navBar.addView(handoffTab, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+    shell.addView(navBar, matchWidth())
+    setContentView(shell)
 
     text("Continuum", 32f, true).apply { typeface = Typeface.create("serif", Typeface.NORMAL) }
     text("Your thinking, carried across devices.", 14f)
@@ -101,26 +126,51 @@ class MainActivity : Activity() {
     workspacePicker = Spinner(this)
     signedInPanel.addView(workspacePicker, matchWidth())
 
-    signedInPanel.addView(label("Review shared text before saving"))
+    homeSection = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+    homeSection.addView(label("Your workspace"))
+    homeSection.addView(TextView(this).apply {
+      text = "Review suggestions and keep important decisions in view."
+      textSize = 14f
+      setTextColor(0xFF5D5A52.toInt())
+      setPadding(0, 4, 0, 14)
+    })
+    addButton(homeSection, "Review pending suggestions", ::loadCandidates)
+    addButton(homeSection, "Sign out", ::signOut)
+
+    captureSection = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = android.view.View.GONE }
+    captureSection.addView(label("Capture context"))
+    captureSection.addView(TextView(this).apply {
+      text = "Share text from another app or paste it here. Nothing is uploaded until you review and approve it."
+      textSize = 13f
+      setTextColor(0xFF5D5A52.toInt())
+      setPadding(0, 4, 0, 12)
+    })
     capture = edit("Text shared from another app or pasted here")
-    capture.minLines = 5
+    capture.minLines = 6
     capture.gravity = 48
-    signedInPanel.addView(capture, matchWidth())
-    addButton(signedInPanel, "Save reviewed capture", ::saveCapture)
+    captureSection.addView(capture, matchWidth())
+    addButton(captureSection, "Review and save capture", ::saveCapture)
 
-    signedInPanel.addView(label("Review pending decision suggestions"))
-    addButton(signedInPanel, "Refresh candidates", ::loadCandidates)
-
-    signedInPanel.addView(label("Generate a context pack"))
+    handoffSection = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = android.view.View.GONE }
+    handoffSection.addView(label("Continue with an AI assistant"))
+    handoffSection.addView(TextView(this).apply {
+      text = "Build a focused handoff from your workspace, then review it before copying."
+      textSize = 13f
+      setTextColor(0xFF5D5A52.toInt())
+      setPadding(0, 4, 0, 12)
+    })
     task = edit("Describe the task you want to continue")
-    task.minLines = 3
+    task.minLines = 4
     task.gravity = 48
-    signedInPanel.addView(task, matchWidth())
+    handoffSection.addView(task, matchWidth())
     target = Spinner(this)
     target.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, listOf("Any AI assistant", "ChatGPT", "Claude", "Gemini"))
-    signedInPanel.addView(target, matchWidth())
-    addButton(signedInPanel, "Generate context pack", ::generatePack)
-    addButton(signedInPanel, "Sign out", ::signOut)
+    handoffSection.addView(target, matchWidth())
+    addButton(handoffSection, "Generate context pack", ::generatePack)
+
+    signedInPanel.addView(homeSection, matchWidth())
+    signedInPanel.addView(captureSection, matchWidth())
+    signedInPanel.addView(handoffSection, matchWidth())
     text("Background sync is enabled for captures you explicitly approve. Continuum never reads other apps’ screens or keyboards.", 11f)
   }
 
@@ -156,8 +206,10 @@ class MainActivity : Activity() {
           val names = (0 until list.length()).map { list.getJSONObject(it).optString("name", "Workspace") }
           workspacePicker.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, names)
           signedInPanel.visibility = android.view.View.VISIBLE
+          navBar.visibility = android.view.View.VISIBLE
           email.visibility = android.view.View.GONE
           password.visibility = android.view.View.GONE
+          showSection("home")
           setStatus(if (names.isEmpty()) "Session restored. Create a workspace on Continuum to begin." else "Welcome back. Your workspace is ready.")
           refreshSyncStatus()
         }
@@ -202,8 +254,10 @@ class MainActivity : Activity() {
         val names = (0 until list.length()).map { list.getJSONObject(it).optString("name", "Workspace") }
         workspacePicker.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, names)
         signedInPanel.visibility = android.view.View.VISIBLE
+        navBar.visibility = android.view.View.VISIBLE
         email.visibility = android.view.View.GONE
         password.visibility = android.view.View.GONE
+        showSection("home")
         setStatus(if (names.isEmpty()) "Signed in. Create a workspace in Continuum before capturing." else "Signed in. Choose a workspace.")
       }
     }
@@ -391,10 +445,32 @@ class MainActivity : Activity() {
     accessToken = null
     refreshToken = null
     signedInPanel.visibility = android.view.View.GONE
+    navBar.visibility = android.view.View.GONE
     email.visibility = android.view.View.VISIBLE
     password.visibility = android.view.View.VISIBLE
     password.setText("")
     setStatus("Signed out. Saved credentials and pending captures were cleared from this device.")
+  }
+
+  private fun navTab(title: String, action: () -> Unit) = TextView(this).apply {
+    text = title
+    textSize = 13f
+    gravity = android.view.Gravity.CENTER
+    setPadding(8, 14, 8, 14)
+    setTextColor(0xFF5D5A52.toInt())
+    setOnClickListener { action() }
+  }
+
+  private fun showSection(section: String) {
+    homeSection.visibility = if (section == "home") android.view.View.VISIBLE else android.view.View.GONE
+    captureSection.visibility = if (section == "capture") android.view.View.VISIBLE else android.view.View.GONE
+    handoffSection.visibility = if (section == "handoff") android.view.View.VISIBLE else android.view.View.GONE
+    homeTab.setTextColor(if (section == "home") 0xFF96533F.toInt() else 0xFF5D5A52.toInt())
+    captureTab.setTextColor(if (section == "capture") 0xFF96533F.toInt() else 0xFF5D5A52.toInt())
+    handoffTab.setTextColor(if (section == "handoff") 0xFF96533F.toInt() else 0xFF5D5A52.toInt())
+    homeTab.setTypeface(null, if (section == "home") Typeface.BOLD else Typeface.NORMAL)
+    captureTab.setTypeface(null, if (section == "capture") Typeface.BOLD else Typeface.NORMAL)
+    handoffTab.setTypeface(null, if (section == "handoff") Typeface.BOLD else Typeface.NORMAL)
   }
 
   private fun setStatus(message: String, error: Boolean = false) {
