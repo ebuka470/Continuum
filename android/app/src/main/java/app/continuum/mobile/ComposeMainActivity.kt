@@ -166,6 +166,8 @@ private data class UiState(
   val sourceCatalog: List<SourceChoice> = emptyList(),
   val catalogProvider: String = "google",
   val captureText: String = "",
+  val captureSourcePlatform: String = "other",
+  val captureSourceConversation: String = "",
   val taskText: String = "",
   val targetPlatform: String = "generic",
   val handoffPreview: String = "",
@@ -535,16 +537,29 @@ class ComposeMainActivity : ComponentActivity() {
 
   private fun approveCapture() = launchWork {
     require(ui.captureText.trim().isNotEmpty()) { "Add or share some text to review first." }
-    require(!isHttpLinkOnly(ui.captureText)) { "This is a conversation link, not the conversation text. Continuum cannot read private AI chat links directly. Share or paste the chat text instead." }
+    if (isHttpLinkOnly(ui.captureText)) {
+      val result = withContext(Dispatchers.IO) {
+        api.authorized("POST", "/api/shared-links/resolve",
+          JSONObject().put("workspace_id", ui.selectedWorkspaceId).put("url", ui.captureText.trim()), accessToken!!)
+      }
+      val provider = result.optString("provider", "shared provider")
+      val content = result.optString("content")
+      require(content.isNotBlank()) { "The provider did not return readable conversation text." }
+      ui = ui.copy(captureText = content, captureSourcePlatform = provider,
+        captureSourceConversation = result.optString("canonical_url"), captureConfirm = true, busy = false,
+        status = "$provider link read. Review the conversation preview, then approve it to sync.")
+      return@launchWork
+    }
     val payload = JSONObject().put("consent", true).put("workspace_id", ui.selectedWorkspaceId)
-      .put("source_platform", "other").put("content", ui.captureText.trim())
-      .put("metadata", JSONObject().put("capture_method", "android_share_or_paste").put("client_version", "1.0.0").put("device_id", deviceId))
+       .put("source_platform", ui.captureSourcePlatform).put("content", ui.captureText.trim())
+      .put("metadata", JSONObject().put("capture_method", if (ui.captureSourceConversation.isNotBlank()) "public_shared_link" else "android_share_or_paste").put("client_version", "1.0.0").put("device_id", deviceId))
+    if (ui.captureSourceConversation.isNotBlank()) payload.put("source_conversation", ui.captureSourceConversation)
     vault.enqueueCapture(payload)
     val constraints = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
     val work = OneTimeWorkRequestBuilder<CaptureSyncWorker>().setConstraints(constraints).build()
     WorkManager.getInstance(this).enqueueUniqueWork("continuum-capture-sync", ExistingWorkPolicy.APPEND_OR_REPLACE, work)
     window.decorView.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
-    ui = ui.copy(captureText = "", captureConfirm = false, busy = false,
+    ui = ui.copy(captureText = "", captureSourcePlatform = "other", captureSourceConversation = "", captureConfirm = false, busy = false,
       status = "Approved and encrypted on this device. It will sync when a network is available.")
   }
 
@@ -681,7 +696,7 @@ private fun ContinuumRoot(
       Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (isHttpLinkOnly(state.captureText)) {
           StatusPill("LINK ONLY", Semantic.Pending)
-          Text("This share contains a link, not the conversation itself. Continuum cannot fetch private AI conversation links directly. Share or paste the chat text to import its contents.", style = MaterialTheme.typography.bodyMedium)
+          Text("Continuum will try to read this public ChatGPT, Claude or Gemini share page. Private, expired or unsupported links cannot be accessed. Review the returned conversation before approving import.", style = MaterialTheme.typography.bodyMedium)
         } else {
           Text("Review the content below. Only this text will be sent to Continuum for extraction; nothing is uploaded until you approve.", style = MaterialTheme.typography.bodyMedium)
           Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(12.dp)) {
@@ -692,9 +707,9 @@ private fun ContinuumRoot(
       }
     },
     confirmButton = {
-      TextButton(onClick = { if (isHttpLinkOnly(state.captureText)) onState(state.copy(status = "This link cannot be imported by itself. Share or paste the conversation text instead.")) else onApproveCapture() }, enabled = !state.busy && !isHttpLinkOnly(state.captureText)) { Text(if (state.busy) "Preparing…" else "Approve and sync") }
+      TextButton(onClick = onApproveCapture, enabled = !state.busy) { Text(if (state.busy) "Reading link…" else if (isHttpLinkOnly(state.captureText)) "Read public link" else "Approve and sync") }
     },
-    dismissButton = { TextButton(onClick = { onState(state.copy(captureConfirm = false, captureText = "")) }) { Text("Cancel") } }
+    dismissButton = { TextButton(onClick = { onState(state.copy(captureConfirm = false, captureText = "", captureSourcePlatform = "other", captureSourceConversation = "")) }) { Text("Cancel") } }
   )
 
   if (state.workspaceSheet) ModalBottomSheet(onDismissRequest = { onState(state.copy(workspaceSheet = false)) }, shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp), containerColor = MaterialTheme.colorScheme.surface) {
@@ -1176,7 +1191,7 @@ private fun HomeScreen(
       FlowCard {
         Eyebrow("CAPTURE WITH CONSENT")
         Text("Bring in one useful piece of context.", style = MaterialTheme.typography.titleLarge)
-        OutlinedTextField(state.captureText, { onState(state.copy(captureText = it)) }, label = { Text("Paste or review shared text") }, minLines = 4, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(state.captureText, { onState(state.copy(captureText = it, captureSourcePlatform = "other", captureSourceConversation = "")) }, label = { Text("Paste or review shared text") }, minLines = 4, modifier = Modifier.fillMaxWidth())
         Text("Shared text is only prefilled. It is not uploaded until you approve it. Avoid passwords and authentication secrets.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Button(onClick = { onState(state.copy(captureConfirm = true)) }, enabled = state.captureText.isNotBlank() && state.selectedWorkspaceId.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Review approval") }
       }
