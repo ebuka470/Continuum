@@ -873,7 +873,7 @@ class MainActivity : Activity() {
     listOf("home" to homeTab, "capture" to captureTab, "handoff" to handoffTab,
       "connections" to connectionsTab).forEach { (name, tab) ->
       val active = name == section
-      tab.setTextColor(if (active) 0xFF96533F.toInt() else mutedColor())
+      tab.setTextColor(if (active) terracottaColor() else mutedColor())
       tab.background = if (active) rounded(insetColor(), 16) else rounded(surfaceColor(), 16)
       tab.setTypeface(null, if (active) Typeface.BOLD else Typeface.NORMAL)
     }
