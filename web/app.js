@@ -29,6 +29,38 @@ function node(tag, className, text) {
 }
 function empty(target, message) { target.replaceChildren(node("p", "empty", message)); }
 
+function confirmFlow(message, title = "Confirm this change") {
+  return new Promise(resolve => {
+    const dialog = node("dialog", "flow-dialog");
+    const panel = node("div", "flow-dialog-panel");
+    const kicker = node("p", "eyebrow", "YOUR APPROVAL");
+    const heading = node("h2", "", title);
+    const copy = node("p", "muted", message);
+    const actions = node("div", "flow-dialog-actions");
+    const cancel = node("button", "quiet", "Go back");
+    const approve = node("button", "primary", "Continue");
+    cancel.type = approve.type = "button";
+    actions.append(cancel, approve);
+    panel.append(kicker, heading, copy, actions);
+    dialog.append(panel);
+    document.body.append(dialog);
+    let settled = false;
+    const finish = value => {
+      if (settled) return;
+      settled = true;
+      dialog.close();
+      dialog.remove();
+      resolve(value);
+    };
+    cancel.addEventListener("click", () => finish(false));
+    approve.addEventListener("click", () => finish(true));
+    dialog.addEventListener("cancel", event => { event.preventDefault(); finish(false); });
+    dialog.showModal();
+    approve.focus();
+  });
+}
+
+
 function packRecord(record) {
   if (!record || typeof record !== "object") return String(record ?? "");
   const title = record.title || record.question || record.name || "Untitled item";
@@ -355,7 +387,7 @@ function renderDecisions(items) {
         form.append(titleLabel,descriptionLabel,reasonLabel,submit,cancel);
         form.addEventListener("submit", async event => {
           event.preventDefault();
-          if (!confirm("This creates a new confirmed decision and marks the current decision as superseded. Continue?")) return;
+          if (!await confirmFlow("This creates a new confirmed decision and marks the current decision as superseded. The current record remains in the history.", "Confirm successor decision")) return;
           submit.disabled = true;
           try {
             await api("/api/decisions/" + item.id + "/supersede", {
