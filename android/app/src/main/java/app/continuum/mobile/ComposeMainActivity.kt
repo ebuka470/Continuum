@@ -40,6 +40,10 @@ import androidx.compose.material.icons.outlined.Devices
 import androidx.compose.material.icons.outlined.FactCheck
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.MailOutline
+import androidx.compose.material.icons.outlined.PersonOutline
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.PendingActions
 import androidx.compose.material.icons.outlined.Refresh
@@ -58,6 +62,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -116,6 +121,7 @@ private data class UiState(
   val onboardingPage: Int = 0,
   val authMode: String = "signin",
   val email: String = "",
+  val fullName: String = "",
   val password: String = "",
   val workspaceName: String = "",
   val workspaceDescription: String = "",
@@ -227,7 +233,7 @@ class ComposeMainActivity : ComponentActivity() {
 
   private suspend fun signUp() = launchWork {
     val response = withContext(Dispatchers.IO) {
-      api.post("/api/auth/signup", JSONObject().put("email", ui.email.trim()).put("password", ui.password))
+      api.post("/api/auth/signup", JSONObject().put("email", ui.email.trim()).put("password", ui.password).put("full_name", ui.fullName.trim()))
     }
     if (response.optString("access_token").isBlank()) {
       ui = ui.copy(stage = EntryStage.AUTH, authMode = "signin", password = "", busy = false,
@@ -599,32 +605,43 @@ private fun OnboardingScreen(state: UiState, onState: (UiState) -> Unit) {
       Text("continuum", style = MaterialTheme.typography.headlineMedium.copy(fontFamily = FontFamily.Serif), modifier = Modifier.weight(1f))
       Text("PRIVATE BY DESIGN", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
     }
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-      repeat(3) { index -> Box(Modifier.weight(1f).height(3.dp).clip(CircleShape).background(if (index <= state.onboardingPage) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant)) }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+      Row(Modifier.weight(1f), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+        repeat(3) { index -> Box(Modifier.padding(horizontal = 3.dp).size(if (index == state.onboardingPage) 18.dp else 6.dp, 6.dp).clip(CircleShape).background(if (index == state.onboardingPage) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant)) }
+      }
+      if (state.onboardingPage < 2) TextButton(onClick = { onState(state.copy(onboardingPage = 2)) }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)) { Text("Skip") }
     }
     Eyebrow("CONTINUITY  ·  0${state.onboardingPage + 1} / 03")
     Text(pages[state.onboardingPage].first, style = MaterialTheme.typography.displaySmall)
     Text(pages[state.onboardingPage].second, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
     EditorialCard {
-      Eyebrow(if (state.onboardingPage == 1) "HUMAN-IN-THE-LOOP" else "ONE CONTINUOUS WORKSPACE")
-      Text(when (state.onboardingPage) {
-        0 -> "Decisions. Constraints. Open questions. One shared project memory."
-        1 -> "Share intentionally. Review suggestions. Confirm changes yourself."
-        else -> "ChatGPT  ·  Claude  ·  Gemini  ·  Other assistants"
-      }, style = MaterialTheme.typography.titleLarge)
-      Text(when (state.onboardingPage) {
-        0 -> "A structured record of what matters, not another conversation to manage."
-        1 -> "No keyboard, screen, notification or clipboard monitoring."
-        else -> "Your next assistant receives a context pack you can inspect and edit."
-      }, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      when (state.onboardingPage) {
+        0 -> {
+          Eyebrow("ONE CONTINUOUS WORKSPACE")
+          Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            listOf("ChatGPT", "Claude", "Gemini").forEachIndexed { index, name ->
+              Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = RoundedCornerShape(12.dp)) { Text(name, Modifier.padding(horizontal = 9.dp, vertical = 10.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary) }
+              if (index < 2) Icon(Icons.AutoMirrored.Outlined.Send, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(13.dp))
+            }
+          }
+          Text("Decisions · Constraints · Open questions", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        1 -> {
+          Eyebrow("HUMAN-IN-THE-LOOP")
+          Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Outlined.CheckCircle, null, tint = MaterialTheme.colorScheme.primary); Spacer(Modifier.width(10.dp)); Text("Explicit capture only", style = MaterialTheme.typography.titleMedium) }
+          HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+          Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Outlined.Shield, null, tint = MaterialTheme.colorScheme.primary); Spacer(Modifier.width(10.dp)); Text("No background screen or clipboard hooks", style = MaterialTheme.typography.titleMedium) }
+        }
+        else -> { Eyebrow("HANDOFF DESTINATIONS"); Text("Choose the assistants you use.", style = MaterialTheme.typography.titleMedium); Text("Preferences only. No AI account is connected.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+      }
     }
     if (state.onboardingPage == 2) {
       listOf("ChatGPT", "Claude", "Gemini", "Other assistants").forEach { target ->
         val selected = target in state.aiTargets
         Surface(
           shape = RoundedCornerShape(16.dp),
-          color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface,
-          border = BorderStroke(1.dp, if (selected) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.outlineVariant),
+          color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
+          border = BorderStroke(1.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant),
           modifier = Modifier.fillMaxWidth().clickable {
             val next = if (selected) state.aiTargets - target else state.aiTargets + target
             onState(state.copy(aiTargets = next))
@@ -632,7 +649,7 @@ private fun OnboardingScreen(state: UiState, onState: (UiState) -> Unit) {
         ) {
           Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(target, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-            Text(if (selected) "SELECTED" else "ADD", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+            Text(if (selected) "✓ Selected" else "+ Add", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
           }
         }
       }
@@ -641,35 +658,36 @@ private fun OnboardingScreen(state: UiState, onState: (UiState) -> Unit) {
     Button(onClick = {
       if (state.onboardingPage < 2) onState(state.copy(onboardingPage = state.onboardingPage + 1))
       else {
-        // Persist only assistant destination preferences, never provider credentials.
-        context.getSharedPreferences("continuum", Context.MODE_PRIVATE).edit()
-          .putStringSet("selected_ai_tools", state.aiTargets).apply()
+        context.getSharedPreferences("continuum", Context.MODE_PRIVATE).edit().putStringSet("selected_ai_tools", state.aiTargets).apply()
         onState(state.copy(stage = EntryStage.AUTH, authMode = "signup"))
       }
-    }, modifier = Modifier.fillMaxWidth().height(54.dp)) { Text(if (state.onboardingPage == 2) "Create account" else "Continue") }
+    }, modifier = Modifier.fillMaxWidth().height(54.dp)) { Text(if (state.onboardingPage == 2) "Continue to account" else "Continue") }
     if (state.onboardingPage == 2) TextButton(onClick = { onState(state.copy(stage = EntryStage.AUTH, authMode = "signin")) }, modifier = Modifier.fillMaxWidth()) { Text("I already have an account · Sign in") }
-    else TextButton(onClick = { onState(state.copy(onboardingPage = 2)) }, modifier = Modifier.fillMaxWidth()) { Text("Skip") }
   }
 }
 
 @Composable
 private fun AuthScreen(state: UiState, onState: (UiState) -> Unit, onSignIn: suspend () -> Unit, onSignUp: suspend () -> Unit) {
   val scope = rememberCoroutineScope()
+  var passwordVisible by remember { mutableStateOf(false) }
   Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
     Text("continuum", style = MaterialTheme.typography.headlineMedium.copy(fontFamily = FontFamily.Serif))
     Eyebrow("YOUR PROJECT MEMORY")
-    Text(if (state.authMode == "signup") "Create your account." else "Welcome back.", style = MaterialTheme.typography.displaySmall)
+    AnimatedContent(targetState = state.authMode, label = "auth-mode") { mode -> Text(if (mode == "signup") "Create your account." else "Welcome back.", style = MaterialTheme.typography.displaySmall) }
     Text("One place for the context that should travel with your work.", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    OutlinedTextField(state.email, { onState(state.copy(email = it)) }, label = { Text("Email address") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email), modifier = Modifier.fillMaxWidth())
-    OutlinedTextField(state.password, { onState(state.copy(password = it)) }, label = { Text("Password") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), modifier = Modifier.fillMaxWidth())
-    Button(onClick = { scope.launch { if (state.authMode == "signup") onSignUp() else onSignIn() } }, enabled = !state.busy && state.email.isNotBlank() && state.password.length >= 8, modifier = Modifier.fillMaxWidth().height(54.dp)) {
+    if (state.authMode == "signup") OutlinedTextField(state.fullName, { onState(state.copy(fullName = it)) }, label = { Text("Full name (optional)") }, singleLine = true, leadingIcon = { Icon(Icons.Outlined.PersonOutline, null) }, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next), modifier = Modifier.fillMaxWidth())
+    OutlinedTextField(state.email, { onState(state.copy(email = it)) }, label = { Text("Email address") }, singleLine = true, leadingIcon = { Icon(Icons.Outlined.MailOutline, null) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next), modifier = Modifier.fillMaxWidth())
+    OutlinedTextField(state.password, { onState(state.copy(password = it)) }, label = { Text("Password") }, singleLine = true, leadingIcon = { Icon(Icons.Outlined.Lock, null) }, trailingIcon = { IconButton(onClick = { passwordVisible = !passwordVisible }) { Icon(if (passwordVisible) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility, if (passwordVisible) "Hide password" else "Show password") } }, visualTransformation = if (passwordVisible) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done), modifier = Modifier.fillMaxWidth())
+    if (state.authMode == "signin") Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { TextButton(onClick = { onState(state.copy(status = "Password recovery is not available in this app yet.")) }) { Text("Forgot password?") } }
+    Button(onClick = { scope.launch { if (state.authMode == "signup") onSignUp() else onSignIn() } }, enabled = !state.busy && state.email.contains("@") && state.password.length >= 8, modifier = Modifier.fillMaxWidth().height(54.dp)) {
       Text(if (state.authMode == "signup") "Create account" else "Sign in")
     }
     TextButton(onClick = { onState(state.copy(authMode = if (state.authMode == "signup") "signin" else "signup", status = "")) }, modifier = Modifier.fillMaxWidth()) {
       Text(if (state.authMode == "signup") "Already have an account? Sign in" else "New to Continuum? Create an account")
     }
     if (state.status.isNotBlank()) StatusMessage(state.status)
-    Text("Your AI destination choices are stored as preferences only. Continuum does not sign in to those services.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Spacer(Modifier.height(8.dp))
+    Text("Your AI destination choices are handoff preferences only. Continuum does not connect to or sign in to those services.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
   }
 }
 
@@ -716,7 +734,7 @@ private fun MainWorkspaceScreen(
           val version = workspace?.optInt("state_version", 0) ?: 0
           val updatedAt = workspace?.optString("updated_at").orEmpty()
           val syncLabel = if (state.busy) "Syncing…" else if (updatedAt.isNotBlank()) "Synced ${humanTime(updatedAt)}" else "Synced"
-          Text("State v$version · $syncLabel", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+          Row(verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(6.dp).clip(CircleShape).background(if (state.busy) MaterialTheme.colorScheme.tertiary else Color(0xFF1E6B45))); Spacer(Modifier.width(5.dp)); Text("State v$version · $syncLabel", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
       },
       actions = {
