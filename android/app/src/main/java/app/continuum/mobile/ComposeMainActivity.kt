@@ -999,6 +999,7 @@ private fun MainWorkspaceScreen(
     }
     }
   }
+  }
   if (accountDialog) AlertDialog(
     onDismissRequest = { accountDialog = false },
     title = { Text("Your account") },
