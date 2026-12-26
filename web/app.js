@@ -2,9 +2,14 @@ const API = "";
 const SUPABASE_URL = "https://zvpnedbwvgdscoxnsqtu.supabase.co";
 const SUPABASE_KEY = "sb_publishable_IfnXzc5hURlYkBqoQSYJyg_xvFiBbme";
 const $ = (id) => document.getElementById(id);
+const SESSION_KEY = "continuum_refresh_token";
 let token = null;
-let refreshToken = null;
+let refreshToken = (() => { try { return sessionStorage.getItem(SESSION_KEY); } catch { return null; } })();
 let refreshPromise = null;
+let currentDecisions = [];
+let currentCandidates = [];
+function persistSession() { try { if (refreshToken) sessionStorage.setItem(SESSION_KEY, refreshToken); else sessionStorage.removeItem(SESSION_KEY); } catch {} }
+function clearSessionState() { token = null; refreshToken = null; persistSession(); }
 let workspaceId = null;
 let toastTimer;
 
@@ -165,7 +170,7 @@ async function signUp(email,password) {
   }
   return false;
 }
-function setAuthMode(mode){const signup=mode==="signup";$("auth-title").textContent=signup?"Create your account":"Welcome back";$("auth-subtitle").textContent=signup?"Start with your email and a password.":"Sign in to continue to your workspace.";$("auth-submit").textContent=signup?"Create account":"Sign in";$("password").autocomplete=signup?"new-password":"current-password";$("signin-tab").classList.toggle("active",!signup);$("signup-tab").classList.toggle("active",signup);$("signin-tab").setAttribute("aria-selected",String(!signup));$("signup-tab").setAttribute("aria-selected",String(signup));$("auth-footnote").replaceChildren(document.createTextNode(signup?"Already have an account? ":"New to Continuum? "));const link=node("button","inline-link",signup?"Sign in":"Create an account");link.type="button";link.addEventListener("click",()=>setAuthMode(signup?"signin":"signup"));$("auth-footnote").append(link);$("login-error").textContent="";}
+function setAuthMode(mode){authMode=mode;const signup=mode==="signup";$("password").minLength=signup?8:1;$("forgot-password").hidden=signup;$("auth-title").textContent=signup?"Create your account":"Welcome back";$("auth-subtitle").textContent=signup?"Start with your email and a password.":"Sign in to continue to your workspace.";$("auth-submit").textContent=signup?"Create account":"Sign in";$("password").autocomplete=signup?"new-password":"current-password";$("signin-tab").classList.toggle("active",!signup);$("signup-tab").classList.toggle("active",signup);$("signin-tab").setAttribute("aria-selected",String(!signup));$("signup-tab").setAttribute("aria-selected",String(signup));$("auth-footnote").replaceChildren(document.createTextNode(signup?"Already have an account? ":"New to Continuum? "));const link=node("button","inline-link",signup?"Sign in":"Create an account");link.type="button";link.addEventListener("click",()=>setAuthMode(signup?"signin":"signup"));$("auth-footnote").append(link);$("login-error").textContent="";}
 function signedIn(show) {
   $("login-view").hidden = show;
   $("app-view").hidden = !show;
@@ -182,6 +187,7 @@ async function refreshWorkspace() {
   $("workspace-goal").textContent = w.goal || w.description || "No project goal has been added yet.";
   $("state-version").textContent = "STATE V" + w.state_version;
   const decisions = result.decisions || [];
+  currentDecisions = decisions;
   $("stat-confirmed").textContent = decisions.filter(x => x.status === "confirmed").length;
   $("stat-proposed").textContent = decisions.filter(x => x.status === "proposed").length;
   $("stat-questions").textContent = (result.open_questions || []).filter(x => x.status === "open").length;
@@ -374,6 +380,7 @@ function renderDecisions(items) {
 async function loadCandidates() {
   if (!workspaceId) return;
   const result = await api("/api/workspaces/" + encodeURIComponent(workspaceId) + "/candidates");
+  currentCandidates = result.candidates || [];
   const target = $("candidate-list"); target.replaceChildren();
   if (!result.candidates?.length) return empty(target,"No pending suggestions.");
   for (const item of result.candidates) {
