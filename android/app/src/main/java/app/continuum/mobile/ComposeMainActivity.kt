@@ -585,13 +585,13 @@ private class ContinuumApi {
 @Composable
 private fun ContinuumTheme(dark: Boolean, content: @Composable () -> Unit) {
   val typography = Typography(
-    displaySmall = MaterialTheme.typography.displaySmall.copy(fontFamily = FontFamily.SansSerif, fontSize = 34.sp, lineHeight = 40.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.7).sp),
-    headlineMedium = MaterialTheme.typography.headlineMedium.copy(fontFamily = FontFamily.SansSerif, fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.45).sp),
-    titleLarge = MaterialTheme.typography.titleLarge.copy(fontFamily = FontFamily.SansSerif, fontSize = 21.sp, lineHeight = 27.sp, fontWeight = FontWeight.Bold),
-    titleMedium = MaterialTheme.typography.titleMedium.copy(fontFamily = FontFamily.SansSerif, fontSize = 17.sp, fontWeight = FontWeight.SemiBold),
-    bodyLarge = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.SansSerif, fontSize = 16.sp, lineHeight = 24.sp),
-    bodyMedium = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.SansSerif, fontSize = 14.sp, lineHeight = 21.sp),
-    labelSmall = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.SansSerif, fontSize = 12.sp, letterSpacing = 0.35.sp, fontWeight = FontWeight.Medium)
+    displaySmall = MaterialTheme.typography.displaySmall.copy(fontFamily = FlowTypography.family, fontSize = FlowTypography.displaySize, lineHeight = FlowTypography.displayLineHeight, fontWeight = FontWeight.Bold, letterSpacing = (-0.7).sp),
+    headlineMedium = MaterialTheme.typography.headlineMedium.copy(fontFamily = FlowTypography.family, fontSize = FlowTypography.pageTitleSize, lineHeight = FlowTypography.pageTitleLineHeight, fontWeight = FontWeight.Bold, letterSpacing = (-0.45).sp),
+    titleLarge = MaterialTheme.typography.titleLarge.copy(fontFamily = FlowTypography.family, fontSize = FlowTypography.sectionSize, lineHeight = FlowTypography.sectionLineHeight, fontWeight = FontWeight.Bold),
+    titleMedium = MaterialTheme.typography.titleMedium.copy(fontFamily = FlowTypography.family, fontSize = FlowTypography.cardTitleSize, fontWeight = FontWeight.SemiBold),
+    bodyLarge = MaterialTheme.typography.bodyLarge.copy(fontFamily = FlowTypography.family, fontSize = FlowTypography.bodySize, lineHeight = FlowTypography.bodyLineHeight),
+    bodyMedium = MaterialTheme.typography.bodyMedium.copy(fontFamily = FlowTypography.family, fontSize = FlowTypography.supportingSize, lineHeight = FlowTypography.supportingLineHeight),
+    labelSmall = MaterialTheme.typography.labelSmall.copy(fontFamily = FlowTypography.family, fontSize = FlowTypography.labelSize, letterSpacing = 0.35.sp, fontWeight = FontWeight.Medium)
   )
   MaterialTheme(colorScheme = if (dark) DarkScheme else LightScheme, typography = typography, content = content)
 }
