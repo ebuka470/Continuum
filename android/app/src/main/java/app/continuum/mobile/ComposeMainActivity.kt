@@ -845,41 +845,60 @@ private fun OnboardingScreen(state: UiState, onState: (UiState) -> Unit) {
 private fun AuthScreen(state: UiState, onState: (UiState) -> Unit, onSignIn: suspend () -> Unit, onSignUp: suspend () -> Unit, onRecoverPassword: suspend () -> Unit) {
   val scope = rememberCoroutineScope()
   var passwordVisible by remember { mutableStateOf(false) }
-  Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+  Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(horizontal = 24.dp, vertical = 28.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
     ContinuumBrandLockup()
-    Eyebrow("YOUR PROJECT MEMORY")
-    AnimatedContent(targetState = state.authMode, label = "auth-mode") { mode -> Text(if (mode == "signup") "Create your account." else "Welcome back.", style = MaterialTheme.typography.displaySmall) }
-    Text("One place for the context that should travel with your work.", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    if (state.authMode == "signup") OutlinedTextField(state.fullName, { onState(state.copy(fullName = it)) }, label = { Text("Full name (optional)") }, singleLine = true, leadingIcon = { Icon(Icons.Outlined.PersonOutline, null) }, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next), modifier = Modifier.fillMaxWidth())
-    OutlinedTextField(state.email, { onState(state.copy(email = it)) }, label = { Text("Email address") }, singleLine = true, leadingIcon = { Icon(Icons.Outlined.MailOutline, null) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next), modifier = Modifier.fillMaxWidth())
-    OutlinedTextField(state.password, { onState(state.copy(password = it)) }, label = { Text("Password") }, singleLine = true, leadingIcon = { Icon(Icons.Outlined.Lock, null) }, trailingIcon = { IconButton(onClick = { passwordVisible = !passwordVisible }) { Icon(if (passwordVisible) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility, if (passwordVisible) "Hide password" else "Show password") } }, visualTransformation = if (passwordVisible) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done), modifier = Modifier.fillMaxWidth())
-    if (state.authMode == "signin") Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { TextButton(onClick = { scope.launch { onRecoverPassword() } }, enabled = !state.busy && state.email.contains("@")) { Text("Forgot password?") } }
-    Button(onClick = { scope.launch { if (state.authMode == "signup") onSignUp() else onSignIn() } }, enabled = !state.busy && state.email.contains("@") && state.password.length >= 8, modifier = Modifier.fillMaxWidth().height(54.dp)) {
-      Text(if (state.authMode == "signup") "Create account" else "Sign in")
+    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+      Eyebrow("YOUR PROJECT MEMORY")
+      AnimatedContent(targetState = state.authMode, label = "auth-mode") { mode ->
+        Text(if (mode == "signup") "Create your account." else "Welcome back.", style = MaterialTheme.typography.displaySmall)
+      }
+      Text("One place for the context that should travel with your work.", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
-    TextButton(onClick = { onState(state.copy(authMode = if (state.authMode == "signup") "signin" else "signup", status = "")) }, modifier = Modifier.fillMaxWidth()) {
-      Text(if (state.authMode == "signup") "Already have an account? Sign in" else "New to Continuum? Create an account")
+    FlowCard {
+      Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(if (state.authMode == "signup") "Create account" else "Sign in", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+        StatusPill("PRIVATE BY DESIGN", Semantic.Confirmed)
+      }
+      if (state.authMode == "signup") OutlinedTextField(state.fullName, { onState(state.copy(fullName = it)) }, label = { Text("Full name (optional)") }, singleLine = true, leadingIcon = { Icon(Icons.Outlined.PersonOutline, null) }, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next), modifier = Modifier.fillMaxWidth())
+      OutlinedTextField(state.email, { onState(state.copy(email = it)) }, label = { Text("Email address") }, singleLine = true, leadingIcon = { Icon(Icons.Outlined.MailOutline, null) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next), modifier = Modifier.fillMaxWidth())
+      OutlinedTextField(state.password, { onState(state.copy(password = it)) }, label = { Text("Password") }, singleLine = true, leadingIcon = { Icon(Icons.Outlined.Lock, null) }, trailingIcon = { IconButton(onClick = { passwordVisible = !passwordVisible }) { Icon(if (passwordVisible) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility, if (passwordVisible) "Hide password" else "Show password") } }, visualTransformation = if (passwordVisible) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done), modifier = Modifier.fillMaxWidth())
+      if (state.authMode == "signin") Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+        TextButton(onClick = { scope.launch { onRecoverPassword() } }, enabled = !state.busy && state.email.contains("@")) { Text("Forgot password?") }
+      }
+      Button(onClick = { scope.launch { if (state.authMode == "signup") onSignUp() else onSignIn() } }, enabled = !state.busy && state.email.contains("@") && state.password.length >= 8, modifier = Modifier.fillMaxWidth().height(54.dp)) {
+        if (state.busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else Text(if (state.authMode == "signup") "Create account" else "Sign in")
+      }
+      TextButton(onClick = { onState(state.copy(authMode = if (state.authMode == "signup") "signin" else "signup", status = "")) }, modifier = Modifier.fillMaxWidth()) {
+        Text(if (state.authMode == "signup") "Already have an account? Sign in" else "New to Continuum? Create an account")
+      }
+      if (state.status.isNotBlank()) StatusMessage(state.status)
     }
-    if (state.status.isNotBlank()) StatusMessage(state.status)
-    Spacer(Modifier.height(8.dp))
     Text("Your AI destination choices are handoff preferences only. Continuum does not connect to or sign in to those services.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
   }
 }
-
 @Composable
 private fun WorkspaceSetupScreen(state: UiState, onState: (UiState) -> Unit, onCreateWorkspace: suspend () -> Unit) {
   val scope = rememberCoroutineScope()
-  Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-    Eyebrow("FIRST WORKSPACE")
-    Text("Give your project a home.", style = MaterialTheme.typography.displaySmall)
-    Text("This is where confirmed decisions, constraints, rejected options and open questions will live.", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    OutlinedTextField(state.workspaceName, { onState(state.copy(workspaceName = it)) }, label = { Text("Workspace name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-    OutlinedTextField(state.workspaceDescription, { onState(state.copy(workspaceDescription = it)) }, label = { Text("What is this project about? (optional)") }, minLines = 3, modifier = Modifier.fillMaxWidth())
-    Button(onClick = { scope.launch { onCreateWorkspace() } }, enabled = !state.busy && state.workspaceName.isNotBlank(), modifier = Modifier.fillMaxWidth().height(54.dp)) { Text("Create workspace") }
-    if (state.status.isNotBlank()) StatusMessage(state.status)
+  Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(horizontal = 24.dp, vertical = 28.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+    ContinuumBrandLockup()
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+      Eyebrow("FIRST WORKSPACE")
+      Text("Give your project a home.", style = MaterialTheme.typography.displaySmall)
+      Text("This is where confirmed decisions, constraints, rejected options and open questions will live.", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    FlowCard {
+      Eyebrow("WORKSPACE SETUP")
+      Text("Start with the essentials.", style = MaterialTheme.typography.titleLarge)
+      OutlinedTextField(state.workspaceName, { onState(state.copy(workspaceName = it)) }, label = { Text("Workspace name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+      OutlinedTextField(state.workspaceDescription, { onState(state.copy(workspaceDescription = it)) }, label = { Text("What is this project about? (optional)") }, minLines = 3, modifier = Modifier.fillMaxWidth())
+      Text("You can add more structure and invite context later. Nothing is imported automatically.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      Button(onClick = { scope.launch { onCreateWorkspace() } }, enabled = !state.busy && state.workspaceName.isNotBlank(), modifier = Modifier.fillMaxWidth().height(54.dp)) {
+        if (state.busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else Text("Create workspace")
+      }
+      if (state.status.isNotBlank()) StatusMessage(state.status)
+    }
   }
 }
-
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterialApi::class)
 @Composable
 private fun MainWorkspaceScreen(
@@ -1019,7 +1038,7 @@ private fun HomeScreen(
           if (alerts > 0) StatusPill("CHECK", Semantic.Drift)
         }
         Text("Review suggestions before they become part of confirmed project memory.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        OutlinedButton(onClick = onLoadCandidates, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Outlined.FactCheck, null); Spacer(Modifier.width(8.dp)); Text("Review project state") }
+        OutlinedButton(onClick = { onState(state.copy(destination = Destination.REVIEW)); onLoadCandidates() }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Outlined.FactCheck, null); Spacer(Modifier.width(8.dp)); Text("Review project state") }
       } else {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceVariant).padding(14.dp)) {
           Icon(Icons.Outlined.CheckCircle, null, tint = MaterialTheme.colorScheme.secondary)
@@ -1094,7 +1113,7 @@ private fun MemoryScreen(state: UiState, onState: (UiState) -> Unit, onOpenNewIt
     }
   }
   Column(Modifier.fillMaxSize()) {
-    Column(Modifier.padding(horizontal = 20.dp, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.padding(horizontal = 20.dp, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
       FlowPageHeader("PROJECT MEMORY", "What your project knows.", "Decisions, constraints, rejected paths and unanswered questions.", "A structured record, always under your control.")
       ScrollableTabRow(selectedTabIndex = state.memoryTab, edgePadding = 0.dp, containerColor = Color.Transparent) {
         tabs.forEachIndexed { index, label -> Tab(selected = state.memoryTab == index, onClick = { onState(state.copy(memoryTab = index)) }, text = { Text(label) }) }
@@ -1107,7 +1126,7 @@ private fun MemoryScreen(state: UiState, onState: (UiState) -> Unit, onOpenNewIt
         Text("Nothing here yet", style = MaterialTheme.typography.titleLarge)
         Text("Your project records will appear here.", color = MaterialTheme.colorScheme.onSurfaceVariant)
       }
-    } else LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp)) {
+    } else LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
     if (state.memoryTab == 0 && state.history.isNotEmpty()) item {
       FlowCard {
         Eyebrow("DECISION HISTORY")
