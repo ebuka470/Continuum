@@ -81,7 +81,7 @@
               <label>Target assistant<select id="pack-target"><option value="generic">Any assistant</option><option value="chatgpt">ChatGPT</option><option value="claude">Claude</option><option value="gemini">Gemini</option></select></label>
               <button class="primary" type="submit">Generate context pack</button>
             </form>
-            <div id="pack-result" class="pack-result" hidden><p id="pack-meta" class="pack-meta"></p><label>Edit your handoff<textarea id="pack-content" rows="16" spellcheck="true" aria-describedby="pack-help"></textarea></label><p id="pack-help" class="muted pack-help">This is a draft. Edit or remove anything before copying it into another assistant. Your edits here do not change saved project decisions.</p><button id="copy-pack" class="secondary" type="button">Copy handoff</button></div>
+            <div id="pack-result" class="pack-result" hidden><p id="pack-meta" class="pack-meta"></p><label>Edit your handoff<textarea id="pack-content" rows="16" spellcheck="true" aria-describedby="pack-help"></textarea></label><p id="pack-help" class="muted pack-help">This is a draft. Edit or remove anything before copying it into another assistant. Your edits here do not change saved project decisions.</p><button id="copy-pack" class="secondary" type="button">Copy handoff</button></div><section class="pack-history" aria-labelledby="pack-history-title"><div class="section-head"><div><p class="eyebrow">PREVIOUS SNAPSHOTS</p><h3 id="pack-history-title">Handoff history</h3></div><button id="refresh-packs" class="quiet" type="button">Refresh</button></div><div id="pack-history-list" class="record-list"></div></section>
           </section>
         </section>
 

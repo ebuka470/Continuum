@@ -1,5 +1,6 @@
 import type { FastifyInstance } from 'fastify';
-import { contextSchema } from '../domain/schemas.js';
+import { contextSchema, uuidSchema } from '../domain/schemas.js';
+import { z } from 'zod';
 import { compileContext } from '../domain/context-compiler.js';
 
 export async function contextRoutes(app: FastifyInstance) {
@@ -34,5 +35,19 @@ export async function contextRoutes(app: FastifyInstance) {
     }).select('id,workspace_id,target_platform,task,state_version,token_estimate,created_at').single();
     if (error) return reply.code(400).send({ error: 'database_error', message: error.message });
     return { context_pack: saved, content: pack };
+  });
+
+  app.get('/api/context/packs/:workspace_id', async (request, reply) => {
+    const params = z.object({ workspace_id: uuidSchema }).safeParse(request.params);
+    const query = z.object({ limit: z.coerce.number().int().min(1).max(50).default(20) }).safeParse(request.query);
+    if (!params.success || !query.success) return reply.code(400).send({ error: 'validation_error' });
+    const { client } = request.auth!;
+    const { data, error } = await client.from('context_packs')
+      .select('id,workspace_id,target_platform,task,state_version,token_estimate,created_at,content')
+      .eq('workspace_id', params.data.workspace_id)
+      .order('created_at', { ascending: false })
+      .limit(query.data.limit);
+    if (error) return reply.code(400).send({ error: 'database_error', message: error.message });
+    return { context_packs: data ?? [] };
   });
 }
