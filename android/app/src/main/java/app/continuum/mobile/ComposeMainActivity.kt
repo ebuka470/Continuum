@@ -313,8 +313,11 @@ class ComposeMainActivity : ComponentActivity() {
     val versionArray = pair.second.optJSONArray("decision_versions") ?: JSONArray()
     val devices = (0 until deviceArray.length()).mapNotNull { i ->
       deviceArray.optJSONObject(i)?.let { obj ->
-        RecordItem(obj.optString("id", i.toString()), obj.optString("device_name", "Device"),
-          "${obj.optString("platform")} · ${humanTime(obj.optString("last_seen_at"))}", "REGISTERED")
+        val platform = obj.optString("platform")
+        val deviceName = obj.optString("device_name", "Device")
+        val label = if (obj.optString("device_id") == deviceId) "$deviceName (This device)" else deviceName
+        RecordItem(obj.optString("id", i.toString()), label,
+          "$platform · Active ${humanTime(obj.optString("last_seen_at"))}", "REGISTERED")
       }
     }
     val history = (0 until eventArray.length()).mapNotNull { i ->
@@ -519,8 +522,12 @@ private fun ContinuumRoot(
       Text(item.title, style = MaterialTheme.typography.headlineMedium)
       Text(item.detail.ifBlank { "No additional description was provided." }, style = MaterialTheme.typography.bodyLarge)
       Text("This action creates a proposed decision. It does not lock or confirm the rule.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-      Button(onClick = { onAcceptCandidate(item); reviewItem = null }, modifier = Modifier.fillMaxWidth()) { Text("Create proposed decision") }
-      OutlinedButton(onClick = { onDismissCandidate(item); reviewItem = null }, modifier = Modifier.fillMaxWidth()) { Text("Dismiss suggestion") }
+      if (item.status == "reject") {
+        OutlinedButton(onClick = { onDismissCandidate(item); reviewItem = null }, modifier = Modifier.fillMaxWidth()) { Text("Reject suggestion") }
+      } else {
+        Button(onClick = { onAcceptCandidate(item); reviewItem = null }, modifier = Modifier.fillMaxWidth()) { Text("Accept as proposed decision") }
+        OutlinedButton(onClick = { onDismissCandidate(item); reviewItem = null }, modifier = Modifier.fillMaxWidth()) { Text("Reject suggestion") }
+      }
       Spacer(Modifier.height(12.dp))
     }
   }
@@ -545,6 +552,9 @@ private fun ContinuumRoot(
             },
             label = { Text(destination.label) },
             alwaysShowLabel = true,
+            badge = if (destination == Destination.REVIEW && ((state.state.optJSONArray("drift_alerts")?.length() ?: 0) + state.candidates.size) > 0) {
+              { Badge { Text(((state.state.optJSONArray("drift_alerts")?.length() ?: 0) + state.candidates.size).toString()) } }
+            } else null,
             colors = NavigationBarItemDefaults.colors(indicatorColor = MaterialTheme.colorScheme.primaryContainer, selectedIconColor = MaterialTheme.colorScheme.primary, selectedTextColor = MaterialTheme.colorScheme.primary)
           )
         }
@@ -739,6 +749,7 @@ private fun HomeScreen(
   state: UiState, onState: (UiState) -> Unit, onRefresh: () -> Unit, onLoadCandidates: () -> Unit,
   onGeneratePack: () -> Unit, onCopyPack: () -> Unit, onApproveCapture: () -> Unit
 ) {
+  val context = LocalContext.current
   val decisions = state.state.optJSONArray("decisions")?.length() ?: 0
   val constraints = state.state.optJSONArray("constraints")?.length() ?: 0
   val questions = state.state.optJSONArray("open_questions")?.length() ?: 0
@@ -765,7 +776,7 @@ private fun HomeScreen(
           OutlinedButton(onClick = {
             if (state.handoffPreview.isNotBlank()) {
               val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, state.handoffPreview)
-              LocalContext.current.startActivity(Intent.createChooser(send, "Share context pack"))
+              context.startActivity(Intent.createChooser(send, "Share context pack"))
             }
           }, enabled = state.handoffPreview.isNotBlank()) { Text("Share") }
         }
@@ -931,9 +942,10 @@ private fun ReviewScreen(state: UiState, onReview: (RecordItem) -> Unit, onReloa
           Text(alert.optString("title", "Possible conflict"), style = MaterialTheme.typography.titleLarge)
           Text(alert.optString("explanation"), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
           Text("This is a review signal. It does not change confirmed project memory.", style = MaterialTheme.typography.bodySmall)
-          OutlinedButton(onClick = { onResolveDrift(alert.optString("id"), "kept_existing") }, modifier = Modifier.fillMaxWidth()) { Text("Keep confirmed decision") }
-          TextButton(onClick = { onResolveDrift(alert.optString("id"), "deferred") }, modifier = Modifier.fillMaxWidth()) { Text("Decide later") }
-          TextButton(onClick = { onResolveDrift(alert.optString("id"), "dismissed") }, modifier = Modifier.fillMaxWidth()) { Text("Dismiss alert") }
+          OutlinedButton(onClick = { onResolveDrift(alert.optString("id"), "kept_existing") }, modifier = Modifier.fillMaxWidth()) { Text("Keep existing") }
+          Button(onClick = { onResolveDrift(alert.optString("id"), "approved_change") }, modifier = Modifier.fillMaxWidth()) { Text("Approve change") }
+          TextButton(onClick = { onResolveDrift(alert.optString("id"), "deferred") }, modifier = Modifier.fillMaxWidth()) { Text("Compare / decide later") }
+          TextButton(onClick = { onResolveDrift(alert.optString("id"), "dismissed") }, modifier = Modifier.fillMaxWidth()) { Text("Dismiss") }
         }
       }
     }
@@ -959,7 +971,10 @@ private fun ReviewScreen(state: UiState, onReview: (RecordItem) -> Unit, onReloa
           StatusPill("PENDING REVIEW", Semantic.Pending)
           Text(candidate.title, style = MaterialTheme.typography.titleLarge)
           Text(candidate.detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-          OutlinedButton(onClick = { onReview(candidate) }, modifier = Modifier.fillMaxWidth()) { Text("Inspect suggestion") }
+          Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = { onReview(candidate) }, modifier = Modifier.weight(1f)) { Text("Review & accept") }
+            OutlinedButton(onClick = { onReview(candidate.copy(status = "reject")) }, modifier = Modifier.weight(1f)) { Text("Reject") }
+          }
         }
       }
     }
@@ -997,9 +1012,24 @@ private fun ConnectionsScreen(state: UiState, onSignOut: () -> Unit) {
         }
       }
     }
+    item {
+      EditorialCard {
+        Eyebrow("AI PLATFORMS")
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          listOf("ChatGPT", "Claude", "Gemini").forEach { platform ->
+            Surface(Modifier.weight(1f), color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(12.dp)) {
+              Column(Modifier.padding(vertical = 12.dp, horizontal = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(platform, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                Text("Share ready", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+              }
+            }
+          }
+        }
+        Text("Handoff destinations only. No AI account is connected.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      }
+    }
     item { ConnectionRow("Android Share", "AVAILABLE", "Share selected text to Continuum. Review it before approving.", Icons.AutoMirrored.Outlined.Send) }
     item { ConnectionRow("Browser extension", "SEPARATE INSTALL", "Capture only text you explicitly select and submit.", Icons.Outlined.Devices) }
-    item { ConnectionRow("AI provider accounts", "NOT CONNECTED", "Assistant choices are handoff preferences. No external AI account is linked.", Icons.Outlined.Lock) }
     item { ConnectionRow("Background sync", "APPROVED CAPTURES ONLY", "Encrypted captures you approved in the foreground can sync when a network is available.", Icons.Outlined.Shield) }
     item {
       EditorialCard {
