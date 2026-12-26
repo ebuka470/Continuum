@@ -45,7 +45,7 @@ const tokenEncryptionKey = () => createHash('sha256').update(config.IDEMPOTENCY_
 
 function seal(value: OAuthState): string {
   const iv = randomBytes(12);
-  const cipher = createCipheriv('aes-256-gcm', tokenEncryptionKey(), iv);
+  const cipher = createCipheriv('aes-256-gcm', encryptionKey(), iv);
   const encrypted = Buffer.concat([cipher.update(JSON.stringify(value), 'utf8'), cipher.final()]);
   return Buffer.concat([iv, cipher.getAuthTag(), encrypted]).toString('base64url');
 }
