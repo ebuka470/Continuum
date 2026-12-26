@@ -73,6 +73,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.lifecycleScope
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.flow.first
 import androidx.work.Constraints
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
@@ -90,6 +94,9 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.Duration
+
+private val Context.continuumDataStore by preferencesDataStore(name = "continuum_preferences")
+private val OnboardingCompleteKey = booleanPreferencesKey("onboarding_complete")
 
 private val LightScheme = lightColorScheme(
   primary = Color(0xFF2B4C7E), onPrimary = Color.White,
@@ -172,7 +179,7 @@ class ComposeMainActivity : ComponentActivity() {
     val prefs = getSharedPreferences("continuum", Context.MODE_PRIVATE)
     ui = ui.copy(
       dark = prefs.getBoolean("dark_mode", false),
-      stage = if (prefs.getBoolean("onboarding_complete", false)) EntryStage.AUTH else EntryStage.ONBOARDING,
+      stage = EntryStage.ONBOARDING,
       authMode = "signin",
       aiTargets = prefs.getStringSet("selected_ai_tools", emptySet())?.toSet() ?: emptySet()
     )
@@ -208,6 +215,12 @@ class ComposeMainActivity : ComponentActivity() {
             ui = ui.copy(dark = next)
           }
         )
+      }
+    }
+    lifecycleScope.launch {
+      val completed = runCatching { continuumDataStore.data.first()[OnboardingCompleteKey] ?: false }.getOrDefault(false)
+      if (ui.stage != EntryStage.APP && ui.stage != EntryStage.WORKSPACE) {
+        ui = ui.copy(stage = if (completed) EntryStage.AUTH else EntryStage.ONBOARDING)
       }
     }
     val saved = vault.refreshToken()
@@ -602,6 +615,7 @@ private fun ContinuumRoot(
 @Composable
 private fun OnboardingScreen(state: UiState, onState: (UiState) -> Unit) {
   val context = LocalContext.current
+  val scope = rememberCoroutineScope()
   val pagerState = rememberPagerState(initialPage = state.onboardingPage) { 3 }
   LaunchedEffect(pagerState.currentPage) {
     if (state.onboardingPage != pagerState.currentPage) onState(state.copy(onboardingPage = pagerState.currentPage))
@@ -615,8 +629,10 @@ private fun OnboardingScreen(state: UiState, onState: (UiState) -> Unit) {
       Text("PRIVATE BY DESIGN", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
       Spacer(Modifier.width(8.dp))
       TextButton(onClick = {
-        context.getSharedPreferences("continuum", Context.MODE_PRIVATE).edit().putBoolean("onboarding_complete", true).apply()
-        onState(state.copy(onboardingPage = 2))
+        scope.launch { context.continuumDataStore.edit { it[OnboardingCompleteKey] = true } }
+        context.getSharedPreferences("continuum", Context.MODE_PRIVATE).edit()
+          .putStringSet("selected_ai_tools", state.aiTargets).apply()
+        onState(state.copy(stage = EntryStage.AUTH, authMode = "signup", onboardingPage = 2, status = ""))
       }) { Text("Skip") }
     }
     Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 12.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
@@ -700,8 +716,9 @@ private fun OnboardingScreen(state: UiState, onState: (UiState) -> Unit) {
         val next = pagerState.currentPage + 1
         onState(state.copy(onboardingPage = next))
       } else {
+        scope.launch { context.continuumDataStore.edit { it[OnboardingCompleteKey] = true } }
         context.getSharedPreferences("continuum", Context.MODE_PRIVATE).edit()
-          .putStringSet("selected_ai_tools", state.aiTargets).putBoolean("onboarding_complete", true).apply()
+          .putStringSet("selected_ai_tools", state.aiTargets).apply()
         onState(state.copy(stage = EntryStage.AUTH, authMode = "signup"))
       }
     }, modifier = Modifier.fillMaxWidth().height(54.dp)) {
@@ -745,7 +762,7 @@ private fun AuthScreen(state: UiState, onState: (UiState) -> Unit, onSignIn: sus
     if (state.authMode == "signin") {
       Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
         TextButton(onClick = { onState(state.copy(status = "Password reset is not configured yet. Contact the workspace administrator for help.")) }) {
-          Text("Forgot password?", color = MaterialTheme.colorScheme.primary)
+          Text("Password reset isn’t available yet", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
       }
     }
@@ -758,7 +775,7 @@ private fun AuthScreen(state: UiState, onState: (UiState) -> Unit, onSignIn: sus
       Text(if (state.authMode == "signup") "Already have an account? Sign in" else "New to Continuum? Create an account", color = MaterialTheme.colorScheme.primary)
     }
     if (state.status.isNotBlank()) StatusMessage(state.status)
-    Spacer(Modifier.height(10.dp))
+    Spacer(Modifier.height(24.dp))
     Text("Your AI destination choices are stored as preferences only. Continuum does not sign in to those services.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
   }
 }
