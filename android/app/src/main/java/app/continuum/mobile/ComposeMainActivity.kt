@@ -240,7 +240,7 @@ class ComposeMainActivity : ComponentActivity() {
 
   private suspend fun signUp() = launchWork {
     val response = withContext(Dispatchers.IO) {
-      api.post("/api/auth/signup", JSONObject().put("email", ui.email.trim()).put("password", ui.password))
+      api.post("/api/auth/signup", JSONObject().put("email", ui.email.trim()).put("password", ui.password).put("full_name", ui.fullName.trim()))
     }
     if (response.optString("access_token").isBlank()) {
       ui = ui.copy(stage = EntryStage.AUTH, authMode = "signin", password = "", busy = false,
