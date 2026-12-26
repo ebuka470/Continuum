@@ -547,6 +547,7 @@ async function loadConnections() {
       const disconnect=node("button","quiet danger","Disconnect");
       disconnect.type="button";
       disconnect.addEventListener("click",async()=>{
+        if(!await confirmFlow("This disconnects the provider from this workspace. Approved source records remain visible, but syncing will stop until you reconnect.", "Disconnect "+item.title, "Disconnect"))return;
         disconnect.disabled=true;
         try{await api("/api/connections/"+item.id+"?workspace_id="+encodeURIComponent(workspaceId),{method:"DELETE"});notify(item.title+" disconnected from this workspace.");await loadConnections();}
         catch(error){notify(error.message,true);disconnect.disabled=false;}
