@@ -13,7 +13,7 @@ const sourceInput = z.object({
   display_name: z.string().trim().min(1).max(300),
   mime_type: z.string().max(160).optional()
 }).superRefine((value, ctx) => {
-  if (value.provider === 'github' && !/^[A-Za-z0-9_.-]+\\/[A-Za-z0-9_.-]+$/.test(value.external_id)) {
+  if (value.provider === 'github' && !/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(value.external_id)) {
     ctx.addIssue({ code: 'custom', path: ['external_id'], message: 'GitHub source must be an owner/repository pair.' });
   }
 });
