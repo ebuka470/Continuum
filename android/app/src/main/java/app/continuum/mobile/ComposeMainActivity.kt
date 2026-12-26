@@ -118,7 +118,7 @@ private data class UiState(
   val history: List<RecordItem> = emptyList(),
   val captureText: String = "",
   val taskText: String = "",
-  val targetPlatform: String = "generic",
+  val targetPlatform: String = "other",
   val handoffPreview: String = "",
   val status: String = "",
   val busy: Boolean = false,
@@ -738,7 +738,7 @@ private fun HomeScreen(
         Text("Pick up where you left off.", style = MaterialTheme.typography.titleLarge)
         Text("Build a focused brief from the current workspace state.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          listOf("ChatGPT" to "chatgpt", "Claude" to "claude", "Gemini" to "gemini").forEach { (label, value) ->
+          listOf("ChatGPT" to "chatgpt", "Claude" to "claude", "Gemini" to "gemini", "Other" to "other").forEach { (label, value) ->
             FilterChip(selected = state.targetPlatform == value, onClick = { onState(state.copy(targetPlatform = value)) }, label = { Text(label) })
           }
         }
