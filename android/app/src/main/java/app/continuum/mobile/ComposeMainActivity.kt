@@ -11,6 +11,10 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.material.ExperimentalMaterialApi
+import androidx.compose.material.pullrefresh.PullRefreshIndicator
+import androidx.compose.material.pullrefresh.pullRefresh
+import androidx.compose.material.pullrefresh.rememberPullRefreshState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
@@ -543,18 +547,21 @@ private fun ContinuumRoot(
             selected = selected,
             onClick = { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove); onState(state.copy(destination = destination)) },
             icon = {
-              Icon(when(destination) {
-                Destination.HOME -> Icons.Outlined.Home
-                Destination.MEMORY -> Icons.Outlined.AccountTree
-                Destination.REVIEW -> Icons.Outlined.FactCheck
-                Destination.CONNECT -> Icons.Outlined.Devices
-              }, contentDescription = destination.label)
+              Box {
+                Icon(when(destination) {
+                  Destination.HOME -> Icons.Outlined.Home
+                  Destination.MEMORY -> Icons.Outlined.AccountTree
+                  Destination.REVIEW -> Icons.Outlined.FactCheck
+                  Destination.CONNECT -> Icons.Outlined.Devices
+                }, contentDescription = destination.label)
+                val reviewCount = (state.state.optJSONArray("drift_alerts")?.length() ?: 0) + state.candidates.size
+                if (destination == Destination.REVIEW && reviewCount > 0) {
+                  Badge(Modifier.align(Alignment.TopEnd)) { Text(reviewCount.toString()) }
+                }
+              }
             },
             label = { Text(destination.label) },
             alwaysShowLabel = true,
-            badge = if (destination == Destination.REVIEW && ((state.state.optJSONArray("drift_alerts")?.length() ?: 0) + state.candidates.size) > 0) {
-              { Badge { Text(((state.state.optJSONArray("drift_alerts")?.length() ?: 0) + state.candidates.size).toString()) } }
-            } else null,
             colors = NavigationBarItemDefaults.colors(indicatorColor = MaterialTheme.colorScheme.primaryContainer, selectedIconColor = MaterialTheme.colorScheme.primary, selectedTextColor = MaterialTheme.colorScheme.primary)
           )
         }
@@ -679,7 +686,7 @@ private fun WorkspaceSetupScreen(state: UiState, onState: (UiState) -> Unit, onC
   }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterialApi::class)
 @Composable
 private fun MainWorkspaceScreen(
   state: UiState, onState: (UiState) -> Unit, onRefresh: () -> Unit, onLoadCandidates: () -> Unit, onLoadConnections: () -> Unit, onResolveDrift: (String, String) -> Unit,
@@ -723,15 +730,15 @@ private fun MainWorkspaceScreen(
       },
       colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
     )
-    PullToRefreshBox(
-      isRefreshing = state.busy,
+    val refreshState = rememberPullRefreshState(
+      refreshing = state.busy,
       onRefresh = {
         onRefresh()
         if (state.destination == Destination.REVIEW) onLoadCandidates()
-        if (state.destination == Destination.CONNECT) onLoadConnections()
-      },
-      modifier = Modifier.weight(1f).fillMaxWidth()
-    ) {
+        if (state.destination == Destination.CONNECT || state.destination == Destination.MEMORY) onLoadConnections()
+      }
+    )
+    Box(Modifier.weight(1f).fillMaxWidth().pullRefresh(refreshState)) {
       Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         AnimatedContent(targetState = state.destination, label = "main-destination",
           modifier = Modifier.fillMaxWidth().widthIn(max = 760.dp).fillMaxHeight()) { destination ->
@@ -743,6 +750,7 @@ private fun MainWorkspaceScreen(
           }
         }
       }
+      PullRefreshIndicator(state.busy, refreshState, Modifier.align(Alignment.TopCenter))
     }
   }
 }
