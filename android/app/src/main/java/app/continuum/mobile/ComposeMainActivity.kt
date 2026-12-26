@@ -191,6 +191,7 @@ class ComposeMainActivity : ComponentActivity() {
           state = ui,
           onState = { ui = it },
           onSignIn = ::signIn,
+          onRecoverPassword = ::recoverPassword,
           onSignUp = ::signUp,
           onCreateWorkspace = ::createWorkspace,
           onRefresh = ::refreshWorkspace,
@@ -235,6 +236,12 @@ class ComposeMainActivity : ComponentActivity() {
       try { block() }
       catch (e: Exception) { ui = ui.copy(status = e.message ?: "Something went wrong.", busy = false) }
     }
+  }
+
+  private suspend fun recoverPassword() = launchWork {
+    require(ui.email.contains("@")) { "Enter the email address for your account first." }
+    withContext(Dispatchers.IO) { api.recover(ui.email.trim()) }
+    ui = ui.copy(status = "If an account matches that address, a recovery email has been sent.", busy = false)
   }
 
   private suspend fun signIn() = launchWork {
@@ -440,6 +447,7 @@ private class ContinuumApi {
   private val publishableKey = "sb_publishable_IfnXzc5hURlYkBqoQSYJyg_xvFiBbme"
 
   fun post(path: String, body: JSONObject): JSONObject = request("POST", "$base$path", body, null)
+  fun recover(email: String): JSONObject = post("/api/auth/recover", JSONObject().put("email", email))
   fun authorized(method: String, path: String, body: JSONObject? = null, token: String): JSONObject =
     request(method, "$base$path", body, token)
   fun refresh(token: String): JSONObject = request("POST", "$supabase/auth/v1/token?grant_type=refresh_token",
@@ -487,7 +495,7 @@ private fun ContinuumTheme(dark: Boolean, content: @Composable () -> Unit) {
 @Composable
 private fun ContinuumRoot(
   state: UiState, onState: (UiState) -> Unit,
-  onSignIn: suspend () -> Unit, onSignUp: suspend () -> Unit, onCreateWorkspace: suspend () -> Unit,
+  onSignIn: suspend () -> Unit, onSignUp: suspend () -> Unit, onRecoverPassword: suspend () -> Unit, onCreateWorkspace: suspend () -> Unit,
   onRefresh: () -> Unit, onLoadCandidates: () -> Unit, onLoadConnections: () -> Unit, onResolveDrift: (String, String) -> Unit, onAcceptCandidate: (RecordItem) -> Unit,
   onDismissCandidate: (RecordItem) -> Unit, onGeneratePack: () -> Unit, onCopyPack: () -> Unit,
   onApproveCapture: () -> Unit, onCreateDecision: (String, String) -> Unit, onSignOut: () -> Unit,
@@ -591,7 +599,7 @@ private fun ContinuumRoot(
     AnimatedContent(targetState = state.stage, label = "entry-stage", modifier = Modifier.padding(padding)) { stage ->
       when (stage) {
         EntryStage.ONBOARDING -> OnboardingScreen(state, onState)
-        EntryStage.AUTH -> AuthScreen(state, onState, onSignIn, onSignUp)
+        EntryStage.AUTH -> AuthScreen(state, onState, onSignIn, onSignUp, onRecoverPassword)
         EntryStage.WORKSPACE -> WorkspaceSetupScreen(state, onState, onCreateWorkspace)
         EntryStage.APP -> MainWorkspaceScreen(
           state, onState, onRefresh, onLoadCandidates, onLoadConnections, onResolveDrift,
@@ -628,7 +636,7 @@ private fun OnboardingScreen(state: UiState, onState: (UiState) -> Unit) {
       }
       if (state.onboardingPage < 2) TextButton(onClick = { onState(state.copy(onboardingPage = 2)) }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)) { Text("Skip") }
     }
-    HorizontalPager(state = pagerState, modifier = Modifier.fillMaxWidth()) { page ->
+    HorizontalPager(state = pagerState, modifier = Modifier.fillMaxWidth().heightIn(min = 380.dp, max = 500.dp)) { page ->
       Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Eyebrow("CONTINUITY  ·  0${page + 1} / 03")
         Text(pages[page].first, style = MaterialTheme.typography.displaySmall)
@@ -689,7 +697,7 @@ private fun OnboardingScreen(state: UiState, onState: (UiState) -> Unit) {
 }
 
 @Composable
-private fun AuthScreen(state: UiState, onState: (UiState) -> Unit, onSignIn: suspend () -> Unit, onSignUp: suspend () -> Unit) {
+private fun AuthScreen(state: UiState, onState: (UiState) -> Unit, onSignIn: suspend () -> Unit, onSignUp: suspend () -> Unit, onRecoverPassword: suspend () -> Unit) {
   val scope = rememberCoroutineScope()
   var passwordVisible by remember { mutableStateOf(false) }
   Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -700,7 +708,7 @@ private fun AuthScreen(state: UiState, onState: (UiState) -> Unit, onSignIn: sus
     if (state.authMode == "signup") OutlinedTextField(state.fullName, { onState(state.copy(fullName = it)) }, label = { Text("Full name (optional)") }, singleLine = true, leadingIcon = { Icon(Icons.Outlined.PersonOutline, null) }, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next), modifier = Modifier.fillMaxWidth())
     OutlinedTextField(state.email, { onState(state.copy(email = it)) }, label = { Text("Email address") }, singleLine = true, leadingIcon = { Icon(Icons.Outlined.MailOutline, null) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next), modifier = Modifier.fillMaxWidth())
     OutlinedTextField(state.password, { onState(state.copy(password = it)) }, label = { Text("Password") }, singleLine = true, leadingIcon = { Icon(Icons.Outlined.Lock, null) }, trailingIcon = { IconButton(onClick = { passwordVisible = !passwordVisible }) { Icon(if (passwordVisible) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility, if (passwordVisible) "Hide password" else "Show password") } }, visualTransformation = if (passwordVisible) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done), modifier = Modifier.fillMaxWidth())
-    if (state.authMode == "signin") Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { TextButton(onClick = { onState(state.copy(status = "Password recovery is not available in this app yet.")) }) { Text("Forgot password?") } }
+    if (state.authMode == "signin") Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { TextButton(onClick = { scope.launch { onRecoverPassword() } }, enabled = !state.busy && state.email.contains("@")) { Text("Forgot password?") } }
     Button(onClick = { scope.launch { if (state.authMode == "signup") onSignUp() else onSignIn() } }, enabled = !state.busy && state.email.contains("@") && state.password.length >= 8, modifier = Modifier.fillMaxWidth().height(54.dp)) {
       Text(if (state.authMode == "signup") "Create account" else "Sign in")
     }
