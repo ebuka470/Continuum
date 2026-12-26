@@ -57,7 +57,7 @@ function redirect(reply: FastifyReply, url: string) {
   return reply.code(302).header('Location', url).send();
 }
 function frontendResult(provider: Provider, result: 'success' | 'error', reason?: string) {
-  const url = new URL('/', config.APP_BASE_URL);
+  const url = new URL('continuum://oauth/callback');
   url.searchParams.set('connection', result);
   url.searchParams.set('provider', provider);
   if (reason) url.searchParams.set('reason', reason.slice(0, 120));
