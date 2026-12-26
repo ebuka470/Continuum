@@ -7,6 +7,43 @@ const status = (message, error = false) => {
   $("status").textContent = message;
   $("status").classList.toggle("error", error);
 };
+function confirmFlow(message, title = "Review before sending") {
+  return new Promise(resolve => {
+    const dialog = document.createElement("dialog");
+    dialog.className = "flow-dialog";
+    const panel = document.createElement("div");
+    panel.className = "flow-dialog-panel";
+    const heading = document.createElement("h2");
+    heading.textContent = title;
+    const copy = document.createElement("p");
+    copy.textContent = message;
+    const actions = document.createElement("div");
+    actions.className = "flow-dialog-actions";
+    const cancel = document.createElement("button");
+    cancel.className = "secondary";
+    cancel.textContent = "Go back";
+    const approve = document.createElement("button");
+    approve.textContent = "Approve and save";
+    actions.append(cancel, approve);
+    panel.append(heading, copy, actions);
+    dialog.append(panel);
+    document.body.append(dialog);
+    let done = false;
+    const finish = value => {
+      if (done) return;
+      done = true;
+      dialog.close();
+      dialog.remove();
+      resolve(value);
+    };
+    cancel.addEventListener("click", () => finish(false));
+    approve.addEventListener("click", () => finish(true));
+    dialog.addEventListener("cancel", event => { event.preventDefault(); finish(false); });
+    dialog.showModal();
+    approve.focus();
+  });
+}
+
 const readSession = () => new Promise((resolve) => chrome.storage.session.get(["access_token","refresh_token"], resolve));
 const saveSession = (session) => new Promise((resolve) => chrome.storage.session.set({
   access_token:session.access_token,
