@@ -209,7 +209,7 @@ class MainActivity : Activity() {
           navBar.visibility = android.view.View.VISIBLE
           email.visibility = android.view.View.GONE
           password.visibility = android.view.View.GONE
-          showSection("home")
+          showSection(if (capture.text.toString().isNotBlank()) "capture" else "home")
           setStatus(if (names.isEmpty()) "Session restored. Create a workspace on Continuum to begin." else "Welcome back. Your workspace is ready.")
           refreshSyncStatus()
         }
@@ -257,7 +257,7 @@ class MainActivity : Activity() {
         navBar.visibility = android.view.View.VISIBLE
         email.visibility = android.view.View.GONE
         password.visibility = android.view.View.GONE
-        showSection("home")
+        showSection(if (capture.text.toString().isNotBlank()) "capture" else "home")
         setStatus(if (names.isEmpty()) "Signed in. Create a workspace in Continuum before capturing." else "Signed in. Choose a workspace.")
       }
     }
