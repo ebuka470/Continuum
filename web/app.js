@@ -216,7 +216,7 @@ function sessionProfile() {
     const payload = token ? JSON.parse(atob(token.split(".")[1].replace(/-/g,"+").replace(/_/g,"/"))) : {};
     const email = payload.email || "";
     const name = payload.user_metadata?.full_name || payload.user_metadata?.name || payload.name || "";
-    const initials = name.trim().split(/\\s+/).filter(Boolean).map(part=>part[0]).slice(0,2).join("").toUpperCase() || email.split("@")[0].slice(0,2).toUpperCase() || "U";
+    const initials = name.trim().split(/\s+/).filter(Boolean).map(part=>part[0]).slice(0,2).join("").toUpperCase() || email.split("@")[0].slice(0,2).toUpperCase() || "U";
     return {email,name,initials};
   } catch { return {email:"",name:"",initials:"U"}; }
 }
@@ -235,7 +235,7 @@ function signedIn(show) {
   $("connection-state").textContent = show ? "Connected securely" : "Not connected";
   if(show)syncProfileMenu();
 }
-async function loadWorkspaces(){const result=await api("/api/workspaces");const select=$("workspace-select");select.replaceChildren();for(const workspace of result.workspaces||[]){const option=node("option","",workspace.name);option.value=workspace.id;select.append(option);}select.disabled=!select.options.length;const profileSelect=$("profile-workspace-select");profileSelect.replaceChildren();for(const workspace of result.workspaces||[]){const option=node("option","",workspace.name);option.value=workspace.id;profileSelect.append(option);}profileSelect.disabled=!profileSelect.options.length;const sections=document.querySelectorAll("#app-view > .section-grid, #app-view > .section-panel");if(!select.options.length){workspaceId=null;$("page-title").textContent="Create your first workspace";$("onboarding-view").hidden=false;$("overview").hidden=true;sections.forEach(el=>el.hidden=true);return;}$("onboarding-view").hidden=true;$("overview").hidden=false;sections.forEach(el=>el.hidden=false);workspaceId=select.value;await refreshWorkspace();if(window.continuumNavigate)window.continuumNavigate(location.hash.slice(1)||"overview");}
+async function loadWorkspaces(){const result=await api("/api/workspaces");const select=$("workspace-select");select.replaceChildren();for(const workspace of result.workspaces||[]){const option=node("option","",workspace.name);option.value=workspace.id;select.append(option);}select.disabled=!select.options.length;const profileSelect=$("profile-workspace-select");profileSelect.replaceChildren();for(const workspace of result.workspaces||[]){const option=node("option","",workspace.name);option.value=workspace.id;profileSelect.append(option);}profileSelect.disabled=!profileSelect.options.length;const sections=document.querySelectorAll("#app-view > .section-grid, #app-view > .section-panel");if(!select.options.length){workspaceId=null;$("page-title").textContent="Create your first workspace";$("onboarding-view").hidden=false;$("overview").hidden=true;sections.forEach(el=>el.hidden=true);return;}$("onboarding-view").hidden=true;$("overview").hidden=false;sections.forEach(el=>el.hidden=false);workspaceId=select.value;profileSelect.value=workspaceId;await refreshWorkspace();if(window.continuumNavigate)window.continuumNavigate(location.hash.slice(1)||"overview");}
 async function refreshWorkspace() {
   if (!workspaceId) return;
   const result = await api("/api/workspaces/" + encodeURIComponent(workspaceId) + "/state");
@@ -793,7 +793,7 @@ document.addEventListener("keydown",event=>{
   if(event.key==="Escape"){$("profile-menu").hidden=true;$("profile-menu-button").setAttribute("aria-expanded","false");}
 });
 $("sign-out").addEventListener("click",async()=>{try{if(!token&&refreshToken)await refreshSession();if(token)await fetch(SUPABASE_URL+"/auth/v1/logout",{method:"POST",headers:{"Content-Type":"application/json",apikey:SUPABASE_KEY,Authorization:"Bearer "+token},signal:AbortSignal.timeout(5000)});}catch{}clearSessionState();workspaceId=null;signedIn(false);$("password").value="";$("page-title").textContent="Welcome to Continuum";notify("Signed out.");});
-$("workspace-select").addEventListener("change",async e=>{workspaceId=e.target.value;try{await refreshWorkspace();}catch(err){notify(err.message,true);}});
+$("workspace-select").addEventListener("change",async e=>{workspaceId=e.target.value;$("profile-workspace-select").value=workspaceId;try{await refreshWorkspace();}catch(err){notify(err.message,true);}});
 $("new-decision-toggle").addEventListener("click",()=>$("decision-form").hidden=!$("decision-form").hidden);
 $("cancel-decision").addEventListener("click",()=>$("decision-form").hidden=true);
 $("decision-form").addEventListener("submit",async e=>{e.preventDefault();try{await api("/api/workspaces/"+workspaceId+"/decisions",{method:"POST",body:JSON.stringify({title:$("decision-title").value.trim(),description:$("decision-description").value,reason:$("decision-reason").value})});e.target.reset();e.target.hidden=true;notify("Saved as a proposal. It is not confirmed.");await refreshWorkspace();}catch(err){notify(err.message,true);}});
