@@ -535,7 +535,19 @@ class ComposeMainActivity : ComponentActivity() {
 
   private fun approveCapture() = launchWork {
     require(ui.captureText.trim().isNotEmpty()) { "Add or share some text to review first." }
-    require(!isHttpLinkOnly(ui.captureText)) { "This is a conversation link, not the conversation text. Continuum cannot read private AI chat links directly. Share or paste the chat text instead." }
+    if (isHttpLinkOnly(ui.captureText)) {
+      val result = withContext(Dispatchers.IO) {
+        api.authorized("POST", "/api/shared-links/resolve",
+          JSONObject().put("workspace_id", ui.selectedWorkspaceId).put("url", ui.captureText.trim()), accessToken!!)
+      }
+      val provider = result.optString("provider", "shared provider")
+      val title = result.optString("title", "Shared conversation")
+      val content = result.optString("content")
+      require(content.isNotBlank()) { "The provider did not return readable conversation text." }
+      ui = ui.copy(captureText = content, captureConfirm = true, busy = false,
+        status = "$provider link read. Review the conversation preview, then approve it to sync.")
+      return@launchWork
+    }
     val payload = JSONObject().put("consent", true).put("workspace_id", ui.selectedWorkspaceId)
       .put("source_platform", "other").put("content", ui.captureText.trim())
       .put("metadata", JSONObject().put("capture_method", "android_share_or_paste").put("client_version", "1.0.0").put("device_id", deviceId))
@@ -681,7 +693,7 @@ private fun ContinuumRoot(
       Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (isHttpLinkOnly(state.captureText)) {
           StatusPill("LINK ONLY", Semantic.Pending)
-          Text("This share contains a link, not the conversation itself. Continuum cannot fetch private AI conversation links directly. Share or paste the chat text to import its contents.", style = MaterialTheme.typography.bodyMedium)
+          Text("Continuum will try to read this public ChatGPT, Claude or Gemini share page. Private, expired or unsupported links cannot be accessed. Review the returned conversation before approving import.", style = MaterialTheme.typography.bodyMedium)
         } else {
           Text("Review the content below. Only this text will be sent to Continuum for extraction; nothing is uploaded until you approve.", style = MaterialTheme.typography.bodyMedium)
           Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(12.dp)) {
@@ -692,7 +704,7 @@ private fun ContinuumRoot(
       }
     },
     confirmButton = {
-      TextButton(onClick = { if (isHttpLinkOnly(state.captureText)) onState(state.copy(status = "This link cannot be imported by itself. Share or paste the conversation text instead.")) else onApproveCapture() }, enabled = !state.busy && !isHttpLinkOnly(state.captureText)) { Text(if (state.busy) "Preparing…" else "Approve and sync") }
+      TextButton(onClick = onApproveCapture, enabled = !state.busy) { Text(if (state.busy) "Reading link…" else if (isHttpLinkOnly(state.captureText)) "Read public link" else "Approve and sync") }
     },
     dismissButton = { TextButton(onClick = { onState(state.copy(captureConfirm = false, captureText = "")) }) { Text("Cancel") } }
   )
