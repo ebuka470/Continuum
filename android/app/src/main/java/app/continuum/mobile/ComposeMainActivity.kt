@@ -96,26 +96,28 @@ private val Context.continuumDataStore by preferencesDataStore(name = "continuum
 private val ONBOARDING_COMPLETE = booleanPreferencesKey("onboarding_complete")
 
 private val LightScheme = lightColorScheme(
-  primary = Color(0xFF2B4C7E), onPrimary = Color.White,
-  primaryContainer = Color(0xFFE4ECF7), onPrimaryContainer = Color(0xFF1C3558),
-  secondary = Color(0xFF2B4C7E), onSecondary = Color.White,
-  tertiary = Color(0xFF8A5300), onTertiary = Color.White,
-  background = Color(0xFFF7F5F2), onBackground = Color(0xFF1C1B18),
-  surface = Color(0xFFFFFFFF), onSurface = Color(0xFF1C1B18),
-  surfaceVariant = Color(0xFFEFECE7), onSurfaceVariant = Color(0xFF656058),
-  outline = Color(0xFFE7E2DC), outlineVariant = Color(0xFFE7E2DC),
-  error = Color(0xFFB42318), onError = Color.White
+  primary = Color(0xFF4263EB), onPrimary = Color.White,
+  primaryContainer = Color(0xFFE8EDFF), onPrimaryContainer = Color(0xFF182B72),
+  secondary = Color(0xFF27BDAE), onSecondary = Color(0xFF062B2A),
+  secondaryContainer = Color(0xFFDDF7F3), onSecondaryContainer = Color(0xFF123F3C),
+  tertiary = Color(0xFF111B2E), onTertiary = Color.White,
+  background = Color(0xFFF4F7FB), onBackground = Color(0xFF182235),
+  surface = Color(0xFFFFFFFF), onSurface = Color(0xFF182235),
+  surfaceVariant = Color(0xFFEAF0F7), onSurfaceVariant = Color(0xFF46546A),
+  outline = Color(0xFFC9D4E2), outlineVariant = Color(0xFFE1E8F0),
+  error = Color(0xFFC34242), onError = Color.White
 )
 private val DarkScheme = darkColorScheme(
-  primary = Color(0xFF9BB8E2), onPrimary = Color(0xFF10233E),
-  primaryContainer = Color(0xFF263D5D), onPrimaryContainer = Color(0xFFDCE8F8),
-  secondary = Color(0xFF9BB8E2), onSecondary = Color(0xFF10233E),
-  tertiary = Color(0xFFE4B96F), onTertiary = Color(0xFF352400),
-  background = Color(0xFF171B22), onBackground = Color(0xFFF0EEE9),
-  surface = Color(0xFF202630), onSurface = Color(0xFFF0EEE9),
-  surfaceVariant = Color(0xFF303946), onSurfaceVariant = Color(0xFFC3CAD4),
-  outline = Color(0xFF485464), outlineVariant = Color(0xFF3A4655),
-  error = Color(0xFFFFB4AB), onError = Color(0xFF690005)
+  primary = Color(0xFF9BACFF), onPrimary = Color(0xFF101A32),
+  primaryContainer = Color(0xFF293A70), onPrimaryContainer = Color(0xFFE8EDFF),
+  secondary = Color(0xFF48D4C4), onSecondary = Color(0xFF062B2A),
+  secondaryContainer = Color(0xFF173F43), onSecondaryContainer = Color(0xFFDDF7F3),
+  tertiary = Color(0xFFCBD5E3), onTertiary = Color(0xFF182235),
+  background = Color(0xFF111B2E), onBackground = Color(0xFFF2F6FC),
+  surface = Color(0xFF182235), onSurface = Color(0xFFF2F6FC),
+  surfaceVariant = Color(0xFF26354C), onSurfaceVariant = Color(0xFFCBD5E3),
+  outline = Color(0xFF465A75), outlineVariant = Color(0xFF33445D),
+  error = Color(0xFFFF8585), onError = Color(0xFF4A292F)
 )
 
 private enum class Destination(val label: String) {
@@ -575,13 +577,13 @@ private class ContinuumApi {
 @Composable
 private fun ContinuumTheme(dark: Boolean, content: @Composable () -> Unit) {
   val typography = Typography(
-    displaySmall = MaterialTheme.typography.displaySmall.copy(fontFamily = FontFamily.Default, fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.5).sp),
-    headlineMedium = MaterialTheme.typography.headlineMedium.copy(fontSize = 25.sp, lineHeight = 31.sp, fontWeight = FontWeight.SemiBold),
-    titleLarge = MaterialTheme.typography.titleLarge.copy(fontSize = 19.sp, fontWeight = FontWeight.SemiBold),
-    titleMedium = MaterialTheme.typography.titleMedium.copy(fontSize = 16.sp, fontWeight = FontWeight.SemiBold),
-    bodyLarge = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp, lineHeight = 23.sp),
-    bodyMedium = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp, lineHeight = 20.sp),
-    labelSmall = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, letterSpacing = 0.8.sp, fontWeight = FontWeight.Medium)
+    displaySmall = MaterialTheme.typography.displaySmall.copy(fontFamily = FontFamily.SansSerif, fontSize = 34.sp, lineHeight = 40.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.7).sp),
+    headlineMedium = MaterialTheme.typography.headlineMedium.copy(fontFamily = FontFamily.SansSerif, fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.45).sp),
+    titleLarge = MaterialTheme.typography.titleLarge.copy(fontFamily = FontFamily.SansSerif, fontSize = 21.sp, lineHeight = 27.sp, fontWeight = FontWeight.Bold),
+    titleMedium = MaterialTheme.typography.titleMedium.copy(fontFamily = FontFamily.SansSerif, fontSize = 17.sp, fontWeight = FontWeight.SemiBold),
+    bodyLarge = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.SansSerif, fontSize = 16.sp, lineHeight = 24.sp),
+    bodyMedium = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.SansSerif, fontSize = 14.sp, lineHeight = 21.sp),
+    labelSmall = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.SansSerif, fontSize = 12.sp, letterSpacing = 0.35.sp, fontWeight = FontWeight.Medium)
   )
   MaterialTheme(colorScheme = if (dark) DarkScheme else LightScheme, typography = typography, content = content)
 }
