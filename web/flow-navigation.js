@@ -36,7 +36,7 @@
       else link.removeAttribute('aria-current');
     });
     if (title) title.textContent = labels[page];
-    if (updateHash) history.replaceState(null,'','#' + page);
+    if (updateHash && location.hash !== '#' + page) history.pushState({continuumPage:page},'','#' + page);
     window.scrollTo({top:0,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
   }
   const pagesByHash = {overview:'overview',decisions:'memory',candidates:'review',connections:'connections'};
@@ -50,6 +50,7 @@
     });
   });
   window.addEventListener('hashchange',() => activate(pageFromHash()));
+  window.addEventListener('popstate',() => activate(pageFromHash()));
   activate(pageFromHash());
   window.continuumNavigate = activate;
 })();
