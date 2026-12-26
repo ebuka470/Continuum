@@ -131,6 +131,10 @@ button:disabled{opacity:.55;cursor:not-allowed;transform:none!important}
 .status-note{font-size:10px;color:var(--muted)}
 .onboarding-card{max-width:680px;margin:8vh auto;padding:30px}
 .onboarding-card h2{font-family:var(--font-display);font-size:34px;font-weight:500;margin:0 0 7px}
+.capture-onboarding-note{margin-top:20px;padding:18px 20px;border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:var(--radius-md);background:var(--surface-soft)}
+.capture-onboarding-note h3{margin:0 0 8px;font-size:16px;font-weight:650;color:var(--ink)}
+.capture-onboarding-note p{margin:7px 0 0;color:var(--muted);font-size:12px;line-height:1.7}
+.capture-onboarding-note p strong{color:var(--ink)}
 .onboarding-form{margin-top:21px}
 .onboarding-form .primary{width:100%;margin-top:7px}
 .optional{font-size:10px;color:var(--muted);font-weight:400}
