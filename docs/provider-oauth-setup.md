@@ -21,9 +21,9 @@ Set these on the Continuum Core service. Keep client secrets server-side; never 
 - `APP_BASE_URL=https://continuum-ebuka-chukwukas-projects.vercel.app`
 - `API_PUBLIC_URL=https://continuum-core.onrender.com`
 
-The existing `IDEMPOTENCY_SECRET` is used as the root secret for AES-256-GCM encryption of short-lived OAuth state cookies and stored provider tokens. It must be a unique, high-entropy production secret and must not be rotated without first migrating/re-encrypting stored tokens. Do not use the development fallback in production.
+The existing `IDEMPOTENCY_SECRET` is used as the root secret for separate AES-256-GCM keys that encrypt the short-lived OAuth state payload and stored provider tokens. It must be a unique, high-entropy production secret and must not be rotated without first migrating/re-encrypting stored tokens. Do not use the development fallback in production.
 
-Ensure `CORS_ORIGIN` includes the exact production web origin. The OAuth start request is made directly to the Render API with credentials enabled so the short-lived HttpOnly state cookie remains on the API origin.
+Ensure `CORS_ORIGIN` includes the exact production web origin. OAuth state is carried as an opaque, authenticated-encrypted state parameter and expires after 10 minutes. It contains the short-lived Continuum session context and PKCE verifier; the provider sees only ciphertext.
 
 ## Initial scopes
 
@@ -35,7 +35,7 @@ These are identity/profile scopes only. The current release verifies the account
 
 ## Security behavior
 
-- OAuth authorization-code flow with PKCE and a 10-minute encrypted, HttpOnly, Secure, SameSite=Lax state cookie.
+- OAuth authorization-code flow with PKCE and a 10-minute AES-256-GCM authenticated-encrypted state parameter.
 - Workspace membership is checked before authorization begins.
 - Provider tokens are encrypted with AES-256-GCM before database storage.
 - RLS scopes records to the authorizing user and workspace; tokens are never returned by the connections API.
