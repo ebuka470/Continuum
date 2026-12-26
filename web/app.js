@@ -193,7 +193,7 @@ async function refreshWorkspace() {
   renderQuestions(result.open_questions || []);
   renderImplementation(result.implementation_state || []);
   renderDrift(result.drift_alerts || []);
-  await Promise.all([loadCandidates(), loadHistory(), loadDevices(), loadContextPacks()]);
+  await Promise.all([loadCandidates(), loadHistory(), loadDevices(), loadConnections(), loadContextPacks()]);
 }
 function renderAttention(decisions, questions, drift) {
   const target = $("attention-list");
@@ -396,6 +396,64 @@ async function loadDevices() {
     target.append(card);
   }
 }
+async function loadConnections() {
+  const result = await api("/api/devices");
+  const devices = result.devices || [];
+  const platformOf = device => String(device.platform || "").toLowerCase();
+  const hasAndroid = devices.some(device => platformOf(device).includes("android"));
+  const hasExtension = devices.some(device => ["chrome", "browser", "extension"].some(key => platformOf(device).includes(key)));
+  const methods = $("connection-methods");
+  methods.replaceChildren();
+
+  const cards = [
+    {
+      title:"Android share target",
+      eyebrow:"USER-INITIATED CAPTURE",
+      status:hasAndroid ? "Device registered" : "Available in Android app",
+      detail:"Share selected text from another app to Continuum. Review it in Capture; nothing is uploaded until you approve it.",
+      note:"Approved captures can sync in the background when Android allows scheduled work."
+    },
+    {
+      title:"Browser extension",
+      eyebrow:"EXPLICIT PAGE SELECTION",
+      status:hasExtension ? "Device registered" : "Available when extension is installed",
+      detail:"Select text and invoke Continuum from the extension. It does not read entire pages or monitor browsing activity.",
+      note:"Each capture is reviewed before it is sent."
+    },
+    {
+      title:"Official provider APIs",
+      eyebrow:"OPTIONAL CONNECTORS",
+      status:"Not connected",
+      detail:"No external AI-provider account is currently linked. Future connectors will use documented APIs and the narrowest available permissions.",
+      note:"No provider is enabled by default. OAuth and source selection will be introduced only when supported and reviewed."
+    },
+    {
+      title:"Manual import",
+      eyebrow:"ALWAYS AVAILABLE",
+      status:"Ready",
+      detail:"Paste project context into the Capture flow when a share target or provider integration is unavailable.",
+      note:"You choose exactly what enters the review screen."
+    }
+  ];
+  for (const item of cards) {
+    const card = node("article","connection-method");
+    card.append(node("p","eyebrow",item.eyebrow),node("h3","",item.title),pill(item.status),node("p","",item.detail),node("p","connection-note",item.note));
+    methods.append(card);
+  }
+
+  const target = $("connection-device-list");
+  target.replaceChildren();
+  if (!devices.length) return empty(target,"No devices have registered yet. Open Continuum on a device to see it here.");
+  for (const device of devices) {
+    const card = node("article","record");
+    const top = node("div","record-top");
+    top.append(node("h3","",device.device_name || "Unnamed device"),pill(device.platform || "unknown"));
+    card.append(top);
+    const seen = device.last_seen_at ? new Date(device.last_seen_at).toLocaleString() : "Not seen yet";
+    card.append(node("p","", "Last active: " + seen));
+    target.append(card);
+  }
+}
 async function loadHistory(){
   if(!workspaceId)return;
   const result=await api("/api/history/"+encodeURIComponent(workspaceId)+"?limit=20");
@@ -458,6 +516,7 @@ $("check-drift").addEventListener("click",async()=>{try{const r=await api("/api/
 $("refresh-history").addEventListener("click",async()=>{try{await loadHistory();notify("History refreshed.");}catch(e){notify(e.message,true);}});
 $("refresh-packs").addEventListener("click",async()=>{try{await loadContextPacks();notify("Handoff history refreshed.");}catch(e){notify(e.message,true);}});
 $("refresh-devices").addEventListener("click",async()=>{try{await loadDevices();notify("Connected devices refreshed.");}catch(e){notify(e.message,true);}});
+$("refresh-connections").addEventListener("click",async()=>{try{await loadConnections();notify("Connection status refreshed.");}catch(e){notify(e.message,true);}});
 
 // Installable web app: cache only the static shell; authenticated API data is never cached.
 if ("serviceWorker" in navigator && location.protocol === "https:") {

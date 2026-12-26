@@ -48,10 +48,12 @@ class MainActivity : Activity() {
   private lateinit var homeSection: LinearLayout
   private lateinit var captureSection: LinearLayout
   private lateinit var handoffSection: LinearLayout
+  private lateinit var connectionsSection: LinearLayout
   private lateinit var navBar: LinearLayout
   private lateinit var homeTab: TextView
   private lateinit var captureTab: TextView
   private lateinit var handoffTab: TextView
+  private lateinit var connectionsTab: TextView
 
   private val apiBase = "https://continuum-core.onrender.com"
   private val supabaseUrl = "https://zvpnedbwvgdscoxnsqtu.supabase.co"
@@ -96,9 +98,11 @@ class MainActivity : Activity() {
     homeTab = navTab("Home") { showSection("home") }
     captureTab = navTab("Capture") { showSection("capture") }
     handoffTab = navTab("Handoff") { showSection("handoff") }
+    connectionsTab = navTab("Connect") { showSection("connections") }
     navBar.addView(homeTab, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
     navBar.addView(captureTab, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
     navBar.addView(handoffTab, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+    navBar.addView(connectionsTab, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
     shell.addView(navBar, matchWidth())
     setContentView(shell)
 
@@ -171,6 +175,21 @@ class MainActivity : Activity() {
     signedInPanel.addView(homeSection, matchWidth())
     signedInPanel.addView(captureSection, matchWidth())
     signedInPanel.addView(handoffSection, matchWidth())
+
+    connectionsSection = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = android.view.View.GONE }
+    connectionsSection.addView(label("Connections"))
+    connectionsSection.addView(TextView(this).apply {
+      text = "Capture methods stay under your control. Continuum does not monitor other apps or collect content while closed."
+      textSize = 13f
+      setTextColor(0xFF5D5A52.toInt())
+      setPadding(0, 4, 0, 12)
+    })
+    addConnectionInfo(connectionsSection, "Android Share", "Available", "Choose Share in another app and select Continuum. The text opens in Capture for review; it is not uploaded automatically.")
+    addConnectionInfo(connectionsSection, "Browser extension", "Separate install", "Use the extension's explicit text-selection capture. It does not read entire pages or monitor browsing.")
+    addConnectionInfo(connectionsSection, "Official provider APIs", "Not connected", "No external provider account is linked. Future connections will use documented APIs and permissions you approve.")
+    addConnectionInfo(connectionsSection, "Manual import", "Available", "Paste only the project context you want to review and submit.")
+    signedInPanel.addView(connectionsSection, matchWidth())
+
     text("Background sync is enabled for captures you explicitly approve. Continuum never reads other apps’ screens or keyboards.", 11f)
   }
 
@@ -465,12 +484,36 @@ class MainActivity : Activity() {
     homeSection.visibility = if (section == "home") android.view.View.VISIBLE else android.view.View.GONE
     captureSection.visibility = if (section == "capture") android.view.View.VISIBLE else android.view.View.GONE
     handoffSection.visibility = if (section == "handoff") android.view.View.VISIBLE else android.view.View.GONE
+    connectionsSection.visibility = if (section == "connections") android.view.View.VISIBLE else android.view.View.GONE
     homeTab.setTextColor(if (section == "home") 0xFF96533F.toInt() else 0xFF5D5A52.toInt())
     captureTab.setTextColor(if (section == "capture") 0xFF96533F.toInt() else 0xFF5D5A52.toInt())
     handoffTab.setTextColor(if (section == "handoff") 0xFF96533F.toInt() else 0xFF5D5A52.toInt())
+    connectionsTab.setTextColor(if (section == "connections") 0xFF96533F.toInt() else 0xFF5D5A52.toInt())
     homeTab.setTypeface(null, if (section == "home") Typeface.BOLD else Typeface.NORMAL)
     captureTab.setTypeface(null, if (section == "capture") Typeface.BOLD else Typeface.NORMAL)
     handoffTab.setTypeface(null, if (section == "handoff") Typeface.BOLD else Typeface.NORMAL)
+    connectionsTab.setTypeface(null, if (section == "connections") Typeface.BOLD else Typeface.NORMAL)
+  }
+
+  private fun addConnectionInfo(parent: LinearLayout, title: String, state: String, detail: String) {
+    val card = LinearLayout(this).apply {
+      orientation = LinearLayout.VERTICAL
+      setPadding(14, 12, 14, 12)
+      background = rounded(0xFFF8F6F1.toInt(), 14)
+    }
+    card.addView(TextView(this).apply {
+      text = title + " · " + state
+      textSize = 14f
+      setTypeface(typeface, Typeface.BOLD)
+      setTextColor(0xFF96533F.toInt())
+    })
+    card.addView(TextView(this).apply {
+      text = detail
+      textSize = 12f
+      setTextColor(0xFF5D5A52.toInt())
+      setPadding(0, 5, 0, 0)
+    })
+    parent.addView(card, matchWidth())
   }
 
   private fun setStatus(message: String, error: Boolean = false) {

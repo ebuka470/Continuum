@@ -27,6 +27,7 @@
         <a href="#project-state">Project state</a>
         <a href="#candidates">Suggestions</a>
         <a href="#drift">Consistency</a>
+        <a href="#connections">Connections</a>
         <a href="#devices">Devices</a>
         <a href="#history">History</a>
       </nav>
@@ -116,6 +117,16 @@
         <section id="drift" class="panel section-panel">
           <div class="section-head"><div><p class="eyebrow">CONSISTENCY CHECK</p><h2>Potential drift</h2></div><button id="check-drift" class="secondary">Check for conflicts</button></div>
           <div id="drift-list" class="record-list"></div>
+        </section>
+
+        <section id="connections" class="panel section-panel">
+          <div class="section-head"><div><p class="eyebrow">SOURCE ACCESS, ON YOUR TERMS</p><h2>Connections</h2></div><button id="refresh-connections" class="quiet" type="button">Refresh</button></div>
+          <p class="muted">Continuum only receives content through capture methods you choose. Background sync is limited to items you explicitly approve; there is no cross-app screen, keyboard, notification or clipboard monitoring.</p>
+          <div id="connection-methods" class="connection-grid" aria-live="polite"></div>
+          <section class="connection-details">
+            <div class="section-head"><div><p class="eyebrow">DEVICE ACTIVITY</p><h3>Recognised devices</h3></div></div>
+            <div id="connection-device-list" class="record-list"></div>
+          </section>
         </section>
 
         <section id="devices" class="panel section-panel">

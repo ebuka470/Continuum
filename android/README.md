@@ -5,7 +5,7 @@ The first Android companion milestone is a native Kotlin app using platform view
 ## Included
 - Email/password sign-in through Supabase Auth.
 - Workspace listing through the authenticated Continuum API.
-- Registers the Android companion as a connected device when signing in.
+- Registers the Android companion as a connected device when signing in.\n- Connections overview describing Android Share, explicit browser-extension capture, manual import, and future official API connectors.
 - Android Sharesheet target for text shared intentionally from another app.
 - A review screen and a separate confirmation before upload.
 - Pending candidate review, proposed-decision creation, and dismissal.
@@ -13,10 +13,10 @@ The first Android companion milestone is a native Kotlin app using platform view
 - Encrypted local queue for captures explicitly approved by the user.
 - WorkManager background sync with network constraints and retry/backoff.
 - Refresh token protected at rest using an Android Keystore AES-GCM key.
-- Native Android styling with warm editorial surfaces, touch-sized controls, and bottom navigation for Home, Capture, and Handoff.
+- Native Android styling with warm editorial surfaces, touch-sized controls, and bottom navigation for Home, Capture, Handoff, and Connections.
 - Encrypted session restoration across app restarts.
 
-## Privacy
+## Connections\n- The Connections screen is an informational overview, not a claim that external providers are already linked.\n- Android Share is a user-initiated entry point; shared text is only prefilled for review.\n- Provider API connectors remain disabled until an official API, narrow scopes, and consent flow are implemented.\n\n## Privacy
 - No accessibility service, background screen reading, keyboard monitoring, notification scraping, or automatic conversation scraping.
 - Background work syncs only captures the user has reviewed and explicitly approved. It does not collect new content while the app is closed.
 - Android cannot reliably identify every sensitive field in other apps; Continuum therefore never attempts system-wide text capture.
