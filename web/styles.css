@@ -177,3 +177,11 @@ button:disabled{opacity:.55;cursor:not-allowed;transform:none!important}
 .pack-result textarea{min-height:300px;font-family:var(--font-ui);font-size:12px;line-height:1.75;white-space:pre-wrap}
 .pack-help{margin:8px 0 13px}
 .pack-result .secondary{width:100%}
+
+/* Context provenance and immutable handoff snapshots */
+.pack-history{margin-top:20px;padding-top:18px;border-top:1px solid var(--line)}
+.pack-history .section-head{margin-bottom:12px}
+.pack-history .section-head h3{font-family:var(--font-display);font-size:18px;font-weight:500;margin:0}
+.pack-history-item h3{font-size:14px}
+.pack-history-item .record-actions{margin-top:9px}
+.pack-history-item .secondary{font-size:10px;padding:7px 10px}
