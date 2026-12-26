@@ -35,7 +35,20 @@
     <main class="main">
       <header class="topbar">
         <div><p class="eyebrow">YOUR PROJECT, IN CONTEXT</p><h1 id="page-title">Welcome to Continuum</h1></div>
-        <div class="top-actions"><button id="theme-toggle" class="theme-toggle" type="button" aria-label="Switch colour theme"><span class="theme-glyph" aria-hidden="true">◐</span><span class="theme-label">Appearance</span></button><span id="connection-state" class="connection">Not connected</span></div>
+        <div class="top-actions"><span id="connection-state" class="connection">Not connected</span>
+          <div id="profile-menu-wrap" class="profile-menu-wrap" hidden>
+            <button id="profile-menu-button" class="profile-avatar" type="button" aria-label="Open account menu" aria-haspopup="menu" aria-expanded="false"><span id="profile-initials">U</span></button>
+            <div id="profile-menu" class="profile-menu" role="menu" hidden>
+              <div class="profile-menu-identity"><strong id="profile-name">Your account</strong><span id="profile-email"></span></div>
+              <button id="profile-account" type="button" role="menuitem">Account</button>
+              <button id="profile-appearance" type="button" role="menuitem">Appearance <span id="profile-theme-label"></span></button>
+              <button id="profile-settings" type="button" role="menuitem">Settings</button>
+              <label class="profile-workspace-label" for="profile-workspace-select">Switch workspace</label>
+              <select id="profile-workspace-select" aria-label="Switch workspace" disabled><option>Loading workspaces…</option></select>
+              <button id="profile-sign-out" class="profile-sign-out" type="button" role="menuitem">Sign out</button>
+            </div>
+          </div>
+        </div>
       </header>
 
       <section id="login-view" class="login-layout">
