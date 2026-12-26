@@ -6,13 +6,13 @@ import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.view.HapticFeedbackConstants
-import android.view.View
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.preferencesDataStore
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.core.view.WindowCompat
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.material.ExperimentalMaterialApi
 import androidx.compose.material.pullrefresh.PullRefreshIndicator
@@ -192,7 +192,7 @@ class ComposeMainActivity : ComponentActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     enableEdgeToEdge()
-    window.decorView.systemUiVisibility = window.decorView.systemUiVisibility or View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
+    WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = true
     val prefs = getSharedPreferences("continuum", Context.MODE_PRIVATE)
     ui = ui.copy(
       dark = prefs.getBoolean("dark_mode", false),
@@ -204,8 +204,7 @@ class ComposeMainActivity : ComponentActivity() {
     handleAuthReturn(intent)
     setContent {
       SideEffect {
-        val flags = window.decorView.systemUiVisibility
-        window.decorView.systemUiVisibility = if (!ui.dark) flags or View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR else flags and View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR.inv()
+        WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = !ui.dark
       }
       ContinuumTheme(ui.dark) {
         ContinuumRoot(
@@ -399,7 +398,7 @@ class ComposeMainActivity : ComponentActivity() {
     }
     val connections = (0 until connectionArray.length()).mapNotNull { i -> connectionArray.optJSONObject(i)?.let { obj -> RecordItem(obj.optString("provider"), obj.optString("provider").replaceFirstChar { it.uppercase() }, obj.optString("account_label"), "CONNECTED", obj.optJSONArray("scopes")?.let { a -> (0 until a.length()).joinToString(" · ") { n -> a.optString(n) } }.orEmpty()) } }
     val sources = (0 until sourceArray.length()).mapNotNull { i -> sourceArray.optJSONObject(i)?.let { obj -> RecordItem(obj.optString("id"), obj.optString("display_name"), obj.optString("provider") + " · " + obj.optString("external_id"), if (obj.optBoolean("sync_enabled")) "ACTIVE" else "PAUSED", obj.optString("last_error").ifBlank { obj.optString("last_synced_at").ifBlank { "Not synced yet" } }) } }
-    ui = ui.copy(devices = devices.distinctBy { it.title.trim().lowercase() + "|" + it.detail.substringBefore(" ·").trim().lowercase() }, history = history, providerConnections = connections, approvedSources = sources, busy = false)
+    ui = ui.copy(devices = devices, history = history, providerConnections = connections, approvedSources = sources, busy = false)
   }
 
   private fun handleAuthReturn(intent: Intent?) {
@@ -748,7 +747,7 @@ private fun ContinuumRoot(
     AnimatedContent(
       targetState = state.stage,
       label = "entry-stage",
-      modifier = Modifier.padding(padding),
+      modifier = Modifier.fillMaxSize().padding(padding),
       transitionSpec = {
         (fadeIn(tween(420)) + slideInVertically(tween(520)) { it / 18 }) togetherWith
           (fadeOut(tween(180)) + slideOutVertically(tween(180)) { -it / 24 })
@@ -1299,6 +1298,10 @@ private fun ReviewScreen(state: UiState, onReview: (RecordItem) -> Unit, onReloa
 @Composable
 private fun ConnectionsScreen(state: UiState, onSignOut: () -> Unit, onRefresh: () -> Unit, onConnectProvider: (String) -> Unit, onLoadCatalog: (String) -> Unit, onApproveSource: (SourceChoice) -> Unit, onToggleSource: (String, Boolean) -> Unit, onRemoveSource: (String) -> Unit, onInstallGithubApp: () -> Unit) {
   var sourceToRemove by remember { mutableStateOf<RecordItem?>(null) }
+  var showOlderDeviceSessions by remember { mutableStateOf(false) }
+  val groupedDeviceSessions = state.devices.groupBy { "${it.title.removeSuffix(" (This device)").trim().lowercase()}|${it.detail.substringBefore(" ·").trim().lowercase()}" }.values.toList()
+  val primaryDevices = groupedDeviceSessions.mapNotNull { it.firstOrNull() }
+  val olderDeviceSessions = groupedDeviceSessions.flatMap { it.drop(1) }
   if (sourceToRemove != null) {
     val source = sourceToRemove!!
     AlertDialog(
@@ -1324,13 +1327,48 @@ private fun ConnectionsScreen(state: UiState, onSignOut: () -> Unit, onRefresh: 
     item { FlowCard { Eyebrow("CHOOSE WHAT CONTINUUM CAN READ"); Text("Google Drive", style = MaterialTheme.typography.titleMedium); Text("Browse Drive files after connecting Google. Only selected supported text files and Google Docs are synced.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant); OutlinedButton(onClick = { onLoadCatalog("google") }, enabled = !state.busy && state.providerConnections.any { it.id == "google" }, modifier = Modifier.fillMaxWidth()) { Text("Browse Google Drive") }; HorizontalDivider(); Text("GitHub repositories", style = MaterialTheme.typography.titleMedium); Text("Browse repositories available to your account or GitHub App installation.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant); OutlinedButton(onClick = { onLoadCatalog("github") }, enabled = !state.busy && state.providerConnections.any { it.id == "github" }, modifier = Modifier.fillMaxWidth()) { Text("Browse GitHub repositories") } } }
     if (state.sourceCatalog.isNotEmpty()) item { FlowCard { Eyebrow("AVAILABLE ${state.catalogProvider.uppercase()} SOURCES"); state.sourceCatalog.forEach { source -> Row(verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text(source.name, style = MaterialTheme.typography.titleSmall); Text(source.id, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis) }; Button(onClick = { onApproveSource(source) }, enabled = !state.busy) { Text("Approve & sync") } }; HorizontalDivider() } } }
     item { FlowCard { Eyebrow("APPROVED SOURCES"); if (state.approvedSources.isEmpty()) Text("No sources approved yet.", color = MaterialTheme.colorScheme.onSurfaceVariant); state.approvedSources.forEach { source -> Text(source.title, style = MaterialTheme.typography.titleMedium); Text(source.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant); Text(source.metadata, style = MaterialTheme.typography.labelSmall); Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { OutlinedButton(onClick = { onToggleSource(source.id, source.status != "ACTIVE") }, enabled = !state.busy, modifier = Modifier.weight(1f)) { Text(if (source.status == "ACTIVE") "Pause" else "Resume") }; TextButton(onClick = { sourceToRemove = source }, enabled = !state.busy) { Text("Remove") } }; HorizontalDivider() } } }
-    item { FlowCard { Eyebrow("YOUR DEVICES"); if (state.devices.isEmpty()) Text("No registered devices found.", color = MaterialTheme.colorScheme.onSurfaceVariant); state.devices.forEach { device -> Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Outlined.Devices, null, tint = MaterialTheme.colorScheme.primary); Spacer(Modifier.width(12.dp)); Column { Text(device.title, style = MaterialTheme.typography.titleMedium); Text(device.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } }; HorizontalDivider() } } }
+    item {
+      FlowCard {
+        Eyebrow("YOUR DEVICES")
+        if (primaryDevices.isEmpty()) {
+          Text("No registered devices found.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else {
+          primaryDevices.forEach { device ->
+            DeviceSessionRow(device)
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+          }
+          if (olderDeviceSessions.isNotEmpty()) {
+            TextButton(onClick = { showOlderDeviceSessions = !showOlderDeviceSessions }, modifier = Modifier.fillMaxWidth()) {
+              Text(if (showOlderDeviceSessions) "Hide older sessions" else "Older sessions (${olderDeviceSessions.size})")
+            }
+            if (showOlderDeviceSessions) {
+              olderDeviceSessions.forEach { device ->
+                DeviceSessionRow(device)
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+              }
+            }
+          }
+        }
+      }
+    }
     item { ConnectionRow("Android Share", "AVAILABLE", "Share selected text to Continuum. Review it before approving.", Icons.AutoMirrored.Outlined.Send) }
     item { ConnectionRow("Background sync", "APPROVED SOURCES ONLY", "Only sources you approved can be synced. Pause or remove each source at any time.", Icons.Outlined.Shield) }
     item { ConnectionRow("Privacy boundary", "NO PASSIVE MONITORING", "No keyboard, screen, notification or clipboard monitoring. No background conversation scraping.", Icons.Outlined.Lock) }
     item { OutlinedButton(onClick = onSignOut, modifier = Modifier.fillMaxWidth()) { Text("Sign out") } }
   }
 }
+@Composable
+private fun DeviceSessionRow(device: RecordItem) {
+  Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+    Icon(Icons.Outlined.Devices, null, tint = MaterialTheme.colorScheme.primary)
+    Spacer(Modifier.width(12.dp))
+    Column(Modifier.weight(1f)) {
+      Text(device.title, style = MaterialTheme.typography.titleMedium)
+      Text(device.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+  }
+}
+
 @Composable
 private fun ConnectionRow(title: String, state: String, detail: String, icon: androidx.compose.ui.graphics.vector.ImageVector) {
   FlowCard {
