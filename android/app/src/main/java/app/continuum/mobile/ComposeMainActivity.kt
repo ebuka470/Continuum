@@ -905,15 +905,20 @@ private fun MemoryScreen(state: UiState, onState: (UiState) -> Unit, onOpenNewIt
       }
     } else LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp)) {
       items(records) { record ->
-        Column(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
+        EditorialCard {
           Row(verticalAlignment = Alignment.CenterVertically) {
             Text(record.title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-            if (record.status.isNotBlank()) StatusPill(record.status.uppercase(), if (record.status == "confirmed") Semantic.Confirmed else Semantic.Pending)
+            if (record.status.isNotBlank()) StatusPill(record.status.uppercase(), when (record.status.lowercase()) {
+              "confirmed" -> Semantic.Confirmed
+              "rejected" -> Semantic.Drift
+              "superseded" -> Semantic.Neutral
+              "proposed", "pending" -> Semantic.Pending
+              else -> Semantic.Neutral
+            })
           }
           if (record.detail.isNotBlank()) Text(record.detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
           if (record.metadata.isNotBlank()) Text(record.metadata, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
       }
     }
     if (state.memoryTab == 0) Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.CenterEnd) {
