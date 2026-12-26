@@ -690,7 +690,7 @@ private fun MainWorkspaceScreen(
   var menuExpanded by remember { mutableStateOf(false) }
   LaunchedEffect(state.destination, state.selectedWorkspaceId) {
     when (state.destination) {
-      Destination.CONNECT -> if (state.selectedWorkspaceId.isNotBlank()) onLoadConnections()
+      Destination.CONNECT, Destination.MEMORY -> if (state.selectedWorkspaceId.isNotBlank()) onLoadConnections()
       Destination.REVIEW -> onLoadCandidates()
       else -> Unit
     }
@@ -907,6 +907,17 @@ private fun MemoryScreen(state: UiState, onState: (UiState) -> Unit, onOpenNewIt
         Text("Your project records will appear here.", color = MaterialTheme.colorScheme.onSurfaceVariant)
       }
     } else LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp)) {
+    if (state.memoryTab == 0 && state.history.isNotEmpty()) item {
+      EditorialCard {
+        Eyebrow("DECISION HISTORY")
+        state.history.take(12).forEach { event ->
+          Text(event.title, style = MaterialTheme.typography.titleMedium)
+          Text(event.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+          if (event.status.isNotBlank()) Text(event.status.uppercase(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+          HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        }
+      }
+    }
       items(records) { record ->
         EditorialCard {
           Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1033,18 +1044,6 @@ private fun ConnectionsScreen(state: UiState, onSignOut: () -> Unit) {
         state.devices.forEach { device ->
           Text(device.title, style = MaterialTheme.typography.titleMedium)
           Text(device.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-      }
-    }
-    item {
-      EditorialCard {
-        Eyebrow("RECENT ACTIVITY")
-        if (state.history.isEmpty()) Text("No recent workspace events.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        state.history.take(12).forEach { event ->
-          Text(event.title, style = MaterialTheme.typography.titleMedium)
-          Text(event.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-          if (event.status.isNotBlank()) Text(event.status.uppercase(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
-          HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         }
       }
     }
