@@ -1,0 +1,50 @@
+(() => {
+  const nav = [...document.querySelectorAll('.sidebar nav a')];
+  if (!nav.length) return;
+  const title = document.getElementById('page-title');
+  const views = {
+    overview: ['overview','workspace-map-panel','attention-panel'],
+    memory: ['decisions','project-state'],
+    review: ['candidates','drift'],
+    connections: ['connections','devices','history']
+  };
+  const labels = {overview:'Your workspace',memory:'Project memory',review:'Review & resolve',connections:'Connections'};
+  const sections = ['overview','workspace-map-panel','attention-panel','decisions','project-state','candidates','drift','connections','devices','history'];
+  const contextPack = document.querySelector('.section-grid > .panel:nth-child(2)');
+  const decisionPanel = document.querySelector('.section-grid > .panel:first-child');
+  function activate(page, updateHash = false) {
+    const visible = new Set(views[page] || views.overview);
+    sections.forEach(id => {
+      const node = document.getElementById(id);
+      if (node) node.hidden = !visible.has(id);
+    });
+    if (contextPack) contextPack.hidden = page !== 'overview';
+    if (decisionPanel) decisionPanel.hidden = page !== 'memory';
+    const grid = document.querySelector('.section-grid');
+    if (grid) grid.hidden = page !== 'overview' && page !== 'memory';
+    nav.forEach(link => {
+      const active = link.dataset.page === page;
+      link.classList.toggle('active', active);
+      if (active) link.setAttribute('aria-current','page');
+      else link.removeAttribute('aria-current');
+    });
+    if (title) title.textContent = labels[page] || labels.overview;
+    if (updateHash) history.replaceState(null,'','#' + page);
+    window.scrollTo({top:0,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
+  }
+  nav.forEach((link,index) => {
+    const page = ['overview','memory','review','connections'][index];
+    link.dataset.page = page;
+    link.addEventListener('click',event => {
+      event.preventDefault();
+      activate(page,true);
+    });
+  });
+  window.addEventListener('hashchange',() => {
+    const key = location.hash.replace('#','');
+    const page = Object.keys(views).find(name => name === key);
+    if (page) activate(page);
+  });
+  activate('overview');
+  window.continuumNavigate = activate;
+})();
