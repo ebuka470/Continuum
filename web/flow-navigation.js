@@ -18,6 +18,7 @@
     return views[key] ? key : (legacyHashes[key] || 'overview');
   };
   function activate(page, updateHash = false) {
+    page = legacyHashes[page] || page;
     if (!views[page]) page = 'overview';
     const visible = new Set(views[page]);
     sections.forEach(id => {
