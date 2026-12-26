@@ -1179,7 +1179,29 @@ private fun ReviewScreen(state: UiState, onReview: (RecordItem) -> Unit, onReloa
   val alerts = state.state.optJSONArray("drift_alerts") ?: JSONArray()
   var compareAlert by remember { mutableStateOf<JSONObject?>(null) }
   var approveAlert by remember { mutableStateOf<JSONObject?>(null) }
+  var keepAlert by remember { mutableStateOf<JSONObject?>(null) }
+  var dismissAlert by remember { mutableStateOf<JSONObject?>(null) }
   var selectedQueue by remember(alerts.length()) { mutableStateOf(if (alerts.length() > 0) 1 else 0) }
+  if (keepAlert != null) {
+    val alert = keepAlert!!
+    AlertDialog(
+      onDismissRequest = { keepAlert = null },
+      title = { Text("Keep the confirmed decision?") },
+      text = { Text("This records that you reviewed the possible conflict and want the existing confirmed decision to remain in effect.") },
+      confirmButton = { TextButton(onClick = { onResolveDrift(alert.optString("id"), "kept_existing"); keepAlert = null }) { Text("Keep existing") } },
+      dismissButton = { TextButton(onClick = { keepAlert = null }) { Text("Go back") } }
+    )
+  }
+  if (dismissAlert != null) {
+    val alert = dismissAlert!!
+    AlertDialog(
+      onDismissRequest = { dismissAlert = null },
+      title = { Text("Dismiss this conflict alert?") },
+      text = { Text("The alert will be marked as reviewed and dismissed. The underlying project records will remain unchanged.") },
+      confirmButton = { TextButton(onClick = { onResolveDrift(alert.optString("id"), "dismissed"); dismissAlert = null }) { Text("Dismiss alert") } },
+      dismissButton = { TextButton(onClick = { dismissAlert = null }) { Text("Go back") } }
+    )
+  }
   if (approveAlert != null) {
     val alert = approveAlert!!
     AlertDialog(
@@ -1235,10 +1257,10 @@ private fun ReviewScreen(state: UiState, onReview: (RecordItem) -> Unit, onReloa
           Text(alert.optString("title", "Possible conflict"), style = MaterialTheme.typography.titleLarge)
           Text(alert.optString("explanation"), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
           Text("This is a review signal. It does not change confirmed project memory.", style = MaterialTheme.typography.bodySmall)
-          OutlinedButton(onClick = { onResolveDrift(alert.optString("id"), "kept_existing") }, modifier = Modifier.fillMaxWidth()) { Text("Keep existing") }
+          OutlinedButton(onClick = { keepAlert = alert }, modifier = Modifier.fillMaxWidth()) { Text("Keep existing") }
           Button(onClick = { approveAlert = alert }, modifier = Modifier.fillMaxWidth()) { Text("Approve change") }
           TextButton(onClick = { compareAlert = alert }, modifier = Modifier.fillMaxWidth()) { Text("Compare") }
-              TextButton(onClick = { onResolveDrift(alert.optString("id"), "dismissed") }, modifier = Modifier.fillMaxWidth()) { Text("Dismiss") }
+              TextButton(onClick = { dismissAlert = alert }, modifier = Modifier.fillMaxWidth()) { Text("Dismiss") }
         }
       }
     }
