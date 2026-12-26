@@ -29,7 +29,7 @@ function node(tag, className, text) {
 }
 function empty(target, message) { target.replaceChildren(node("p", "empty", message)); }
 
-function confirmFlow(message, title = "Confirm this change") {
+function confirmFlow(message, title = "Confirm this change", actionLabel = "Continue") {
   return new Promise(resolve => {
     const dialog = node("dialog", "flow-dialog");
     const panel = node("div", "flow-dialog-panel");
@@ -38,7 +38,7 @@ function confirmFlow(message, title = "Confirm this change") {
     const copy = node("p", "muted", message);
     const actions = node("div", "flow-dialog-actions");
     const cancel = node("button", "quiet", "Go back");
-    const approve = node("button", "primary", "Continue");
+    const approve = node("button", "primary", actionLabel);
     cancel.type = approve.type = "button";
     actions.append(cancel, approve);
     panel.append(kicker, heading, copy, actions);
@@ -627,7 +627,7 @@ async function loadApprovedSources(connections = null) {
     const toggle=node("button","quiet",source.sync_enabled?"Pause":"Resume");
     toggle.addEventListener("click",async()=>{try{await api("/api/sources/"+source.id,{method:"PATCH",body:JSON.stringify({sync_enabled:!source.sync_enabled})});await loadApprovedSources(connections);}catch(e){notify(e.message,true);}});
     const remove=node("button","quiet danger","Remove");
-    remove.addEventListener("click",async()=>{try{await api("/api/sources/"+source.id,{method:"DELETE"});notify("Source removed.");await loadApprovedSources(connections);}catch(e){notify(e.message,true);}});
+    remove.addEventListener("click",async()=>{if(!await confirmFlow("This removes the approved source from this workspace. Continuum will stop syncing it. Existing project records are not deleted.", "Remove approved source", "Remove source"))return;try{await api("/api/sources/"+source.id,{method:"DELETE"});notify("Source removed.");await loadApprovedSources(connections);}catch(e){notify(e.message,true);}});
     actions.append(sync,toggle,remove);card.append(actions);target.append(card);
   }
   for(const provider of ["google","github"]) {
