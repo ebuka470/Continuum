@@ -666,7 +666,8 @@ private fun ContinuumRoot(
         EntryStage.AUTH -> AuthScreen(state, onState, onSignIn, onSignUp, onRecoverPassword)
         EntryStage.WORKSPACE -> WorkspaceSetupScreen(state, onState, onCreateWorkspace)
         EntryStage.APP -> MainWorkspaceScreen(
-          state, onState, onRefresh, onLoadCandidates, onLoadConnections, onResolveDrift,
+          state, onState, onRefresh, onLoadCandidates, onLoadConnections,
+          onConnectProvider, onLoadSourceCatalog, onApproveSource, onToggleSource, onRemoveSource, onInstallGithubApp, onResolveDrift,
           onGeneratePack, onCopyPack, onApproveCapture, onToggleTheme, onSignOut,
           onOpenWorkspace = { onState(state.copy(workspaceSheet = true)) },
           onOpenNewItem = { onState(state.copy(newItemSheet = true)) },
@@ -802,7 +803,9 @@ private fun WorkspaceSetupScreen(state: UiState, onState: (UiState) -> Unit, onC
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterialApi::class)
 @Composable
 private fun MainWorkspaceScreen(
-  state: UiState, onState: (UiState) -> Unit, onRefresh: () -> Unit, onLoadCandidates: () -> Unit, onLoadConnections: () -> Unit, onResolveDrift: (String, String) -> Unit,
+  state: UiState, onState: (UiState) -> Unit, onRefresh: () -> Unit, onLoadCandidates: () -> Unit, onLoadConnections: () -> Unit,
+  onConnectProvider: (String) -> Unit, onLoadSourceCatalog: (String) -> Unit, onApproveSource: (SourceChoice) -> Unit,
+  onToggleSource: (String, Boolean) -> Unit, onRemoveSource: (String) -> Unit, onInstallGithubApp: () -> Unit, onResolveDrift: (String, String) -> Unit,
   onGeneratePack: () -> Unit, onCopyPack: () -> Unit, onApproveCapture: () -> Unit,
   onToggleTheme: () -> Unit, onSignOut: () -> Unit, onOpenWorkspace: () -> Unit,
   onOpenNewItem: () -> Unit, onReview: (RecordItem) -> Unit
