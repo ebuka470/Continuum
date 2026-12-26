@@ -105,7 +105,7 @@ private enum class Destination(val label: String) {
 }
 private enum class EntryStage { ONBOARDING, AUTH, WORKSPACE, APP }
 private data class Workspace(val id: String, val name: String)
-private data class RecordItem(val id: String, val title: String, val detail: String = "", val status: String = "")
+private data class RecordItem(val id: String, val title: String, val detail: String = "", val status: String = "", val metadata: String = "")
 
 private data class UiState(
   val stage: EntryStage = EntryStage.ONBOARDING,
@@ -884,7 +884,8 @@ private fun MemoryScreen(state: UiState, onState: (UiState) -> Unit, onOpenNewIt
   val records = (0 until array.length()).mapNotNull { i ->
     array.optJSONObject(i)?.let { obj ->
       RecordItem(obj.optString("id", i.toString()), obj.optString("title").ifBlank { obj.optString("question", obj.optString("name", "Untitled record")) },
-        obj.optString("description"), obj.optString("status"))
+        obj.optString("description"), obj.optString("status"),
+        listOf(obj.optString("source_platform"), humanTime(obj.optString("created_at")), if (obj.has("version")) "v${obj.optInt("version")}" else "").filter { it.isNotBlank() }.joinToString(" · "))
     }
   }
   Column(Modifier.fillMaxSize()) {
@@ -909,7 +910,8 @@ private fun MemoryScreen(state: UiState, onState: (UiState) -> Unit, onOpenNewIt
             Text(record.title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
             if (record.status.isNotBlank()) StatusPill(record.status.uppercase(), if (record.status == "confirmed") Semantic.Confirmed else Semantic.Pending)
           }
-          if (record.detail.isNotBlank()) Text(record.detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+          if (record.detail.isNotBlank()) Text(record.detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+          if (record.metadata.isNotBlank()) Text(record.metadata, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
       }
@@ -923,6 +925,31 @@ private fun MemoryScreen(state: UiState, onState: (UiState) -> Unit, onOpenNewIt
 @Composable
 private fun ReviewScreen(state: UiState, onReview: (RecordItem) -> Unit, onReload: () -> Unit, onResolveDrift: (String, String) -> Unit) {
   val alerts = state.state.optJSONArray("drift_alerts") ?: JSONArray()
+  var compareAlert by remember { mutableStateOf<JSONObject?>(null) }
+  if (compareAlert != null) {
+    val alert = compareAlert!!
+    val decision = (0 until (state.state.optJSONArray("decisions")?.length() ?: 0))
+      .mapNotNull { state.state.optJSONArray("decisions")?.optJSONObject(it) }
+      .firstOrNull { it.optString("id") == alert.optString("existing_decision_id") }
+    val candidate = state.candidates.firstOrNull { it.id == alert.optString("candidate_id") }
+    AlertDialog(
+      onDismissRequest = { compareAlert = null },
+      title = { Text("Compare the two records") },
+      text = {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+          Text("CONFIRMED", style = MaterialTheme.typography.labelSmall, color = Color(0xFF1E6B45))
+          Text(decision?.optString("title").orEmpty().ifBlank { "Confirmed decision" }, fontWeight = FontWeight.SemiBold)
+          Text(decision?.optString("description").orEmpty().ifBlank { "The existing decision details are not available in this view." }, style = MaterialTheme.typography.bodySmall)
+          HorizontalDivider()
+          Text("PROPOSED", style = MaterialTheme.typography.labelSmall, color = Color(0xFF8A5300))
+          Text(candidate?.title ?: "Proposed candidate", fontWeight = FontWeight.SemiBold)
+          Text(candidate?.detail ?: alert.optString("explanation"), style = MaterialTheme.typography.bodySmall)
+          Text("Approving this alert records your review choice; it does not silently rewrite the confirmed decision.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+      },
+      confirmButton = { TextButton(onClick = { compareAlert = null }) { Text("Close") } }
+    )
+  }
   LazyColumn(
     Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 16.dp),
     verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -944,7 +971,8 @@ private fun ReviewScreen(state: UiState, onReview: (RecordItem) -> Unit, onReloa
           Text("This is a review signal. It does not change confirmed project memory.", style = MaterialTheme.typography.bodySmall)
           OutlinedButton(onClick = { onResolveDrift(alert.optString("id"), "kept_existing") }, modifier = Modifier.fillMaxWidth()) { Text("Keep existing") }
           Button(onClick = { onResolveDrift(alert.optString("id"), "approved_change") }, modifier = Modifier.fillMaxWidth()) { Text("Approve change") }
-          TextButton(onClick = { onResolveDrift(alert.optString("id"), "deferred") }, modifier = Modifier.fillMaxWidth()) { Text("Compare / decide later") }
+          TextButton(onClick = { compareAlert = alert }, modifier = Modifier.fillMaxWidth()) { Text("Compare") }
+          TextButton(onClick = { onResolveDrift(alert.optString("id"), "deferred") }, modifier = Modifier.fillMaxWidth()) { Text("Decide later") }
           TextButton(onClick = { onResolveDrift(alert.optString("id"), "dismissed") }, modifier = Modifier.fillMaxWidth()) { Text("Dismiss") }
         }
       }
@@ -1097,7 +1125,14 @@ private fun StatusPill(text: String, semantic: Semantic) {
     Semantic.Constraint -> MaterialTheme.colorScheme.primary
     Semantic.Neutral -> MaterialTheme.colorScheme.onSurfaceVariant
   }
-  Surface(shape = CircleShape, color = color.copy(alpha = 0.13f), border = BorderStroke(1.dp, color.copy(alpha = 0.35f))) {
+  val container = when (semantic) {
+    Semantic.Confirmed -> Color(0xFFE6F3EC)
+    Semantic.Pending -> Color(0xFFFDF2E1)
+    Semantic.Drift -> Color(0xFFFEE4E2)
+    Semantic.Constraint -> Color(0xFFE4ECF7)
+    Semantic.Neutral -> Color(0xFFEFECE7)
+  }
+  Surface(shape = CircleShape, color = container, border = BorderStroke(1.dp, if (semantic == Semantic.Drift) Color(0xFFFECDCA) else container)) {
     Text(text, Modifier.padding(horizontal = 10.dp, vertical = 5.dp), style = MaterialTheme.typography.labelSmall, color = color)
   }
 }
