@@ -1,37 +1,39 @@
-# Continuum Android companion (0.3.0)
+# Continuum Android companion (1.0.0)
 
-A native Kotlin Android app for keeping project context continuous across AI tools.
+A native Kotlin + Jetpack Compose companion for maintaining structured project memory across AI assistants. Continuum is not a chat wrapper: it preserves decisions, constraints, rejected alternatives, open questions, and implementation context.
 
-## First-run experience
-- Three-step native onboarding introduces Continuum, collects AI-tool preferences, and leads to account creation or sign-in.
-- AI-tool choices (ChatGPT, Claude, Gemini, or other assistants) are saved locally as handoff preferences.
-- Direct account linking to those AI services is not yet available. The app does not claim that selecting a tool connects an account.
-- Email/password account creation and sign-in use the Continuum authentication API. Email confirmation is handled when required by the Supabase project configuration.
-- Existing sessions are restored from the encrypted refresh token.
+## Native experience
+- Material 3 Jetpack Compose UI with warm editorial light mode and obsidian/sage dark mode.
+- Three-step first-run onboarding, local AI destination preferences, account creation/sign-in, and first-workspace creation.
+- Four-destination bottom navigation: Home, Memory, Review, and Connect.
+- Workspace switcher, live 2×2 project-state summary, and editable task-specific context-pack preview.
+- Memory tabs for decisions, constraints, rejected alternatives, and open questions.
+- Human review queue for extracted suggestions. Accepting a candidate creates a proposed decision; it never confirms it automatically.
+- Drift review actions to keep an existing confirmed decision, defer the alert, or dismiss the alert. Resolving an alert does not rewrite project memory.
+- Connections screen loads registered devices and recent audit history from authenticated Continuum endpoints.
+- Native Android Sharesheet target for text intentionally shared from another app. Shared text is only prefilled for review.
+- Edge-to-edge layout, IME-aware forms, animated destination transitions, Material bottom sheets, semantic status pills, and confirmation haptics.
 
-## Main app
-- Native Home, Capture, Handoff, and Connections screens.
-- Editorial visual system: serif display headings, warm paper surfaces, terracotta actions, sage status accents, rounded cards, and refined touch targets.
-- Light and dark themes.
-- Four-destination bottom navigation with restrained transitions and press feedback.
-- Workspace listing through the authenticated Continuum API.
-- Registers the Android companion as a connected device when signing in.
-- Android Sharesheet target for text intentionally shared from another app.
-- Review screen and separate confirmation before upload.
-- Pending candidate review, proposed-decision creation, and dismissal.
-- Task-specific context-pack generation and clipboard copy.
+## Backend integration
+The Compose activity uses the existing authenticated Continuum API for:
+- Sign-up, sign-in, refresh-token restoration, and sign-out.
+- Workspace listing, creation, and live workspace state.
+- Decision candidate listing, acceptance, and dismissal.
+- Context-pack generation and workspace history.
+- Connected-device registration and listing.
+- Drift-alert resolution.
 
-## Background sync and privacy
-- Encrypted local queue for captures explicitly approved by the user.
-- WorkManager background sync with network constraints and retry/backoff.
-- Refresh token protected at rest using an Android Keystore AES-GCM key.
-- No accessibility service, background screen reading, keyboard monitoring, notification scraping, clipboard watching, or automatic conversation scraping.
-- Background work syncs only captures the user has reviewed and explicitly approved. It does not collect new content while the app is closed.
-- Shared text is only prefilled for review. It is uploaded only after the user taps Save and confirms.
-- Raw capture text is sent to the configured extraction provider (Gemini when configured) to identify decision candidates. Continuum stores a content hash and extracted structured candidates, not the raw captured text. Avoid submitting passwords, authentication codes, or other secrets.
-- Provider API connectors remain disabled until an official API, narrow scopes, and a consent flow are implemented.
+AI assistant choices (ChatGPT, Claude, Gemini, or other assistants) are stored locally as handoff preferences. Direct account linking to those services is not available and is not implied by selecting a preference.
 
-## Build
+## Privacy and capture boundaries
+- No accessibility service, keyboard monitoring, screen reading, notification scraping, clipboard watching, or automatic conversation scraping.
+- Shared text is uploaded only after the user reviews it and confirms the capture.
+- Approved captures are encrypted in the local queue and synced by WorkManager when network access is available.
+- Refresh tokens are protected at rest with Android Keystore-backed AES-GCM.
+- Raw capture text is sent to the configured extraction provider (Gemini when configured) to identify decision candidates. Continuum stores a content hash and structured results, not the raw capture text. Avoid submitting passwords, authentication codes, or other secrets.
+- Background sync processes only captures the user explicitly approved; it does not discover new content while the app is closed.
+
+## Build and QA
 Open the `android/` directory in Android Studio with JDK 17 and Android SDK 35 installed. Gradle sync, then build the app module.
 
-The GitHub Actions Android workflow builds a debug APK and uploads it as an artifact on successful builds. This is a sideloadable test build, not a Play Store release. A physical-device pass is required before wider distribution.
+GitHub Actions assembles a debug APK and uploads it as an artifact when Android CI succeeds. This is a sideloadable test build, not a Play Store release. Complete physical-device, accessibility, share-intent, session-restoration, and background-sync QA before wider distribution.
