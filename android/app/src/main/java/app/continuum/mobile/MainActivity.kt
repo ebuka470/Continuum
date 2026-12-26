@@ -53,6 +53,11 @@ class MainActivity : Activity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     buildUi()
+    val savedRefreshToken = SecureVault(this).refreshToken()
+    if (!savedRefreshToken.isNullOrBlank()) {
+      refreshToken = savedRefreshToken
+      restoreSession()
+    }
     acceptSharedText(intent)
   }
 
@@ -117,6 +122,56 @@ class MainActivity : Activity() {
     addButton(signedInPanel, "Generate context pack", ::generatePack)
     addButton(signedInPanel, "Sign out", ::signOut)
     text("Background sync is enabled for captures you explicitly approve. Continuum never reads other apps’ screens or keyboards.", 11f)
+  }
+
+  private fun restoreSession() {
+    val saved = SecureVault(this).refreshToken() ?: return
+    refreshToken = saved
+    setStatus("Restoring your workspace securely…")
+    runNetwork {
+      try {
+        val response = request(
+          "POST",
+          "$supabaseUrl/auth/v1/token?grant_type=refresh_token",
+          JSONObject().put("refresh_token", saved),
+          null,
+          authEndpoint = true,
+          retried = true
+        )
+        val token = response.optString("access_token")
+        val nextRefresh = response.optString("refresh_token")
+        if (token.isBlank()) error("Session could not be restored.")
+        accessToken = token
+        refreshToken = nextRefresh.ifBlank { saved }
+        SecureVault(this).updateRefreshToken(refreshToken!!)
+        try {
+          request("POST", "$apiBase/api/devices/register",
+            JSONObject().put("device_id", deviceId()).put("device_name", "Android companion").put("platform", "android"),
+            token)
+        } catch (_: Exception) { }
+        val result = request("GET", "$apiBase/api/workspaces", null, token)
+        val list = result.optJSONArray("workspaces") ?: JSONArray()
+        runOnUiThread {
+          workspaces = list
+          val names = (0 until list.length()).map { list.getJSONObject(it).optString("name", "Workspace") }
+          workspacePicker.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, names)
+          signedInPanel.visibility = android.view.View.VISIBLE
+          email.visibility = android.view.View.GONE
+          password.visibility = android.view.View.GONE
+          setStatus(if (names.isEmpty()) "Session restored. Create a workspace on Continuum to begin." else "Welcome back. Your workspace is ready.")
+          refreshSyncStatus()
+        }
+      } catch (error: Exception) {
+        SecureVault(this).clear()
+        refreshToken = null
+        runOnUiThread {
+          email.visibility = android.view.View.VISIBLE
+          password.visibility = android.view.View.VISIBLE
+          signedInPanel.visibility = android.view.View.GONE
+          setStatus("Please sign in again. Your saved session could not be restored.", true)
+        }
+      }
+    }
   }
 
   private fun signIn() {
@@ -306,7 +361,7 @@ class MainActivity : Activity() {
   }
 
   private fun refreshSession(): String {
-    val currentRefreshToken = refreshToken ?: error("Your session expired. Please sign in again.")
+    val currentRefreshToken = SecureVault(this).refreshToken() ?: refreshToken ?: error("Your session expired. Please sign in again.")
     val response = request(
       "POST",
       "$supabaseUrl/auth/v1/token?grant_type=refresh_token",
@@ -319,6 +374,7 @@ class MainActivity : Activity() {
     if (nextAccessToken.isBlank()) error("Your session expired. Please sign in again.")
     accessToken = nextAccessToken
     refreshToken = response.optString("refresh_token").ifBlank { currentRefreshToken }
+    SecureVault(this).updateRefreshToken(refreshToken!!)
     return nextAccessToken
   }
 
