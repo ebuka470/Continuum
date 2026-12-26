@@ -40,12 +40,12 @@ const providers: Record<Provider, {
 };
 const providerSchema = z.enum(['google', 'github', 'microsoft']);
 const startSchema = z.object({ workspace_id: z.string().uuid() });
-const cookieName = 'continuum_provider_oauth';
-const encryptionKey = () => createHash('sha256').update(config.IDEMPOTENCY_SECRET + ':provider-oauth-cookie:v1').digest();
+const encryptionKey = () => createHash('sha256').update(config.IDEMPOTENCY_SECRET + ':provider-oauth-state:v1').digest();
+const tokenEncryptionKey = () => createHash('sha256').update(config.IDEMPOTENCY_SECRET + ':provider-token:v1').digest();
 
 function seal(value: OAuthState): string {
   const iv = randomBytes(12);
-  const cipher = createCipheriv('aes-256-gcm', encryptionKey(), iv);
+  const cipher = createCipheriv('aes-256-gcm', tokenEncryptionKey(), iv);
   const encrypted = Buffer.concat([cipher.update(JSON.stringify(value), 'utf8'), cipher.final()]);
   return Buffer.concat([iv, cipher.getAuthTag(), encrypted]).toString('base64url');
 }
@@ -58,14 +58,6 @@ function open(value: string): OAuthState | null {
     const decoded = Buffer.concat([decipher.update(raw.subarray(28)), decipher.final()]).toString('utf8');
     return JSON.parse(decoded) as OAuthState;
   } catch { return null; }
-}
-function readCookie(request: FastifyRequest): string | null {
-  const header = request.headers.cookie || '';
-  const pair = header.split(';').map(part => part.trim()).find(part => part.startsWith(cookieName + '='));
-  return pair ? decodeURIComponent(pair.slice(cookieName.length + 1)) : null;
-}
-function clearCookie(reply: FastifyReply) {
-  reply.header('Set-Cookie', cookieName + '=; Path=/api/connections/oauth/callback; HttpOnly; Secure; SameSite=Lax; Max-Age=0');
 }
 function redirect(reply: FastifyReply, url: string) {
   return reply.code(302).header('Location', url).send();
@@ -166,21 +158,18 @@ export async function providerConnectionRoutes(app: FastifyInstance) {
       authorize.searchParams.set('access_type', 'offline');
       authorize.searchParams.set('prompt', 'consent');
     }
-    reply.header('Set-Cookie', cookieName + '=' + encodeURIComponent(seal(payload)) + '; Path=/api/connections/oauth/callback; HttpOnly; Secure; SameSite=Lax; Max-Age=600');
+    authorize.searchParams.set('state', seal(payload));
     return { authorization_url: authorize.toString() };
   });
 
   app.get('/api/connections/oauth/callback', async (request, reply) => {
     const query = request.query as { state?: string; code?: string; error?: string };
     const clear = () => clearCookie(reply);
-    const rawCookie = readCookie(request);
-    const saved = rawCookie ? open(rawCookie) : null;
-    if (!saved || !query.state || saved.state !== query.state || saved.expiresAt < Date.now()) {
-      clear();
+    const saved = query.state ? open(query.state) : null;
+    if (!saved || saved.state !== query.state || saved.expiresAt < Date.now()) {
       return redirect(reply, frontendResult(saved?.provider || 'google', 'error', 'invalid_or_expired_state'));
     }
     if (query.error || !query.code) {
-      clear();
       return redirect(reply, frontendResult(saved.provider, 'error', 'authorization_declined'));
     }
     try {
@@ -205,11 +194,9 @@ export async function providerConnectionRoutes(app: FastifyInstance) {
       };
       const { error } = await db.from('provider_connections').upsert(record, { onConflict: 'workspace_id,user_id,provider' });
       if (error) throw new Error('Could not save the provider connection. Check workspace permissions and database migration.');
-      clear();
       return redirect(reply, frontendResult(saved.provider, 'success'));
     } catch (error) {
       request.log.warn({ provider: saved.provider, err: error instanceof Error ? error.message : 'OAuth callback failed' }, 'provider OAuth callback failed');
-      clear();
       return redirect(reply, frontendResult(saved.provider, 'error', 'connection_failed'));
     }
   });
