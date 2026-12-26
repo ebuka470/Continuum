@@ -18,7 +18,9 @@ const extractionInstruction = [
 ].join(' ');
 
 export async function extractDecisionCandidates(content: string): Promise<ExtractedCandidate[]> {
-  if (!config.GEMINI_API_KEY) return [];
+  if (!config.GEMINI_API_KEY) {
+    throw new Error('Conversation text was received, but Gemini extraction is not configured on the backend. Add GEMINI_API_KEY in the backend environment before importing.');
+  }
 
   const response = await fetch(
     `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(config.GEMINI_MODEL)}:generateContent`,

@@ -24,7 +24,7 @@ describe('extractDecisionCandidates', () => {
 
   it('skips extraction when Gemini is not configured', async () => {
     config.GEMINI_API_KEY = '';
-    await expect(extractDecisionCandidates('A conversation')).resolves.toEqual([]);
+    await expect(extractDecisionCandidates('A conversation')).rejects.toThrow(/Gemini extraction is not configured/i);
     expect(fetch).not.toHaveBeenCalled();
   });
 
