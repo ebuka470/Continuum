@@ -280,7 +280,7 @@ class ComposeMainActivity : ComponentActivity() {
   }
 
   private fun loadCandidates() = launchWork {
-    val response = withContext(Dispatchers.IO) { api.authorized("GET", "/api/workspaces/${ui.selectedWorkspaceId}/candidates", null, accessToken!!) }
+    val response = withContext(Dispatchers.IO) { api.authorized("GET", "/api/candidates?workspace_id=${ui.selectedWorkspaceId}", null, accessToken!!) }
     val arr = response.optJSONArray("candidates") ?: JSONArray()
     ui = ui.copy(candidates = (0 until arr.length()).mapNotNull { i ->
       arr.optJSONObject(i)?.let { RecordItem(it.optString("id"), it.optString("title"), it.optString("description"), it.optString("status", "pending")) }
@@ -812,35 +812,48 @@ private fun MemoryScreen(state: UiState, onState: (UiState) -> Unit, onOpenNewIt
 @Composable
 private fun ReviewScreen(state: UiState, onReview: (RecordItem) -> Unit, onReload: () -> Unit, onResolveDrift: (String, String) -> Unit) {
   val alerts = state.state.optJSONArray("drift_alerts") ?: JSONArray()
-  Column(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 16.dp)) {
-    Eyebrow("HUMAN-IN-THE-LOOP")
-    Text("Your review queue.", style = MaterialTheme.typography.headlineMedium)
-    Text("AI-extracted suggestions stay separate until you decide what belongs in project memory.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    Spacer(Modifier.height(12.dp))
+  LazyColumn(
+    Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 16.dp),
+    verticalArrangement = Arrangement.spacedBy(12.dp)
+  ) {
+    item {
+      Eyebrow("HUMAN-IN-THE-LOOP")
+      Text("Your review queue.", style = MaterialTheme.typography.headlineMedium)
+      Text("Suggestions and possible conflicts stay separate until you decide what belongs in project memory.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
     if (alerts.length() > 0) {
-      LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        items((0 until alerts.length()).mapNotNull { alerts.optJSONObject(it) }) { alert ->
-          EditorialCard {
-            StatusPill(if (alert.optString("severity") == "high") "HIGH PRIORITY" else "CHECK CONSISTENCY", Semantic.Drift)
-            Text(alert.optString("title", "Possible conflict"), style = MaterialTheme.typography.titleLarge)
-            Text(alert.optString("explanation"), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text("This is a review signal. It does not change confirmed project memory.", style = MaterialTheme.typography.bodySmall)
-            OutlinedButton(onClick = { onResolveDrift(alert.optString("id"), "kept_existing") }, modifier = Modifier.fillMaxWidth()) { Text("Keep confirmed decision") }
-            TextButton(onClick = { onResolveDrift(alert.optString("id"), "deferred") }, modifier = Modifier.fillMaxWidth()) { Text("Decide later") }
-            TextButton(onClick = { onResolveDrift(alert.optString("id"), "dismissed") }, modifier = Modifier.fillMaxWidth()) { Text("Dismiss alert") }
-          }
+      item {
+        Eyebrow("POSSIBLE CONFLICTS · ${alerts.length()}")
+      }
+      items((0 until alerts.length()).mapNotNull { alerts.optJSONObject(it) }) { alert ->
+        EditorialCard {
+          StatusPill(if (alert.optString("severity") == "high") "HIGH PRIORITY" else "CHECK CONSISTENCY", Semantic.Drift)
+          Text(alert.optString("title", "Possible conflict"), style = MaterialTheme.typography.titleLarge)
+          Text(alert.optString("explanation"), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+          Text("This is a review signal. It does not change confirmed project memory.", style = MaterialTheme.typography.bodySmall)
+          OutlinedButton(onClick = { onResolveDrift(alert.optString("id"), "kept_existing") }, modifier = Modifier.fillMaxWidth()) { Text("Keep confirmed decision") }
+          TextButton(onClick = { onResolveDrift(alert.optString("id"), "deferred") }, modifier = Modifier.fillMaxWidth()) { Text("Decide later") }
+          TextButton(onClick = { onResolveDrift(alert.optString("id"), "dismissed") }, modifier = Modifier.fillMaxWidth()) { Text("Dismiss alert") }
         }
       }
-    } else if (state.candidates.isEmpty()) {
-      Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-          Icon(Icons.Outlined.CheckCircle, null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(38.dp))
-          Text("You're up to date", style = MaterialTheme.typography.titleLarge)
-          Text("No pending suggestions are loaded.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-          OutlinedButton(onClick = onReload) { Text("Refresh review queue") }
+    }
+    item {
+      Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+          Eyebrow("SUGGESTIONS · ${state.candidates.size}")
+          Text("Proposed memory", style = MaterialTheme.typography.titleLarge)
+        }
+        TextButton(onClick = onReload) { Text("Refresh") }
+      }
+    }
+    if (state.candidates.isEmpty()) {
+      item {
+        EditorialCard {
+          Text("No pending suggestions loaded.", style = MaterialTheme.typography.titleMedium)
+          Text("Refresh to check for new suggestions. Confirmed decisions remain unchanged.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
       }
-    } else LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    } else {
       items(state.candidates) { candidate ->
         EditorialCard {
           StatusPill("PENDING REVIEW", Semantic.Pending)
@@ -848,6 +861,11 @@ private fun ReviewScreen(state: UiState, onReview: (RecordItem) -> Unit, onReloa
           Text(candidate.detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
           OutlinedButton(onClick = { onReview(candidate) }, modifier = Modifier.fillMaxWidth()) { Text("Inspect suggestion") }
         }
+      }
+    }
+    if (alerts.length() == 0 && state.candidates.isEmpty()) {
+      item {
+        Text("No active conflicts are currently shown.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
       }
     }
   }
