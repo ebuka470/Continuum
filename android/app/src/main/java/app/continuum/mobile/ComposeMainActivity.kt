@@ -124,6 +124,7 @@ private enum class Destination(val label: String) {
 private enum class EntryStage { ONBOARDING, AUTH, WORKSPACE, APP }
 private data class Workspace(val id: String, val name: String)
 private data class RecordItem(val id: String, val title: String, val detail: String = "", val status: String = "", val metadata: String = "")
+private data class SourceChoice(val id: String, val name: String, val mimeType: String, val provider: String)
 
 private data class UiState(
   val stage: EntryStage = EntryStage.ONBOARDING,
@@ -144,6 +145,10 @@ private data class UiState(
   val candidates: List<RecordItem> = emptyList(),
   val devices: List<RecordItem> = emptyList(),
   val history: List<RecordItem> = emptyList(),
+  val providerConnections: List<RecordItem> = emptyList(),
+  val approvedSources: List<RecordItem> = emptyList(),
+  val sourceCatalog: List<SourceChoice> = emptyList(),
+  val catalogProvider: String = "google",
   val captureText: String = "",
   val taskText: String = "",
   val targetPlatform: String = "generic",
@@ -197,6 +202,12 @@ class ComposeMainActivity : ComponentActivity() {
           onRefresh = ::refreshWorkspace,
           onLoadCandidates = ::loadCandidates,
           onLoadConnections = ::loadConnections,
+          onConnectProvider = ::connectProvider,
+          onLoadSourceCatalog = ::loadSourceCatalog,
+          onApproveSource = ::approveSource,
+          onToggleSource = ::toggleSource,
+          onRemoveSource = ::removeSource,
+          onInstallGithubApp = ::installGithubApp,
           onResolveDrift = ::resolveDrift,
           onAcceptCandidate = ::acceptCandidate,
           onDismissCandidate = ::dismissCandidate,
@@ -336,11 +347,15 @@ class ComposeMainActivity : ComponentActivity() {
     val pair = withContext(Dispatchers.IO) {
       val devices = api.authorized("GET", "/api/devices", null, accessToken!!)
       val history = api.authorized("GET", "/api/history/$workspaceId?limit=30", null, accessToken!!)
-      devices to history
+      val connections = api.authorized("GET", "/api/connections?workspace_id=$workspaceId", null, accessToken!!)
+      val sources = api.authorized("GET", "/api/sources?workspace_id=$workspaceId", null, accessToken!!)
+      arrayOf(devices, history, connections, sources)
     }
     val deviceArray = pair.first.optJSONArray("devices") ?: JSONArray()
-    val eventArray = pair.second.optJSONArray("events") ?: JSONArray()
-    val versionArray = pair.second.optJSONArray("decision_versions") ?: JSONArray()
+    val eventArray = pair[1].optJSONArray("events") ?: JSONArray()
+    val versionArray = pair[1].optJSONArray("decision_versions") ?: JSONArray()
+    val connectionArray = pair[2].optJSONArray("connections") ?: JSONArray()
+    val sourceArray = pair[3].optJSONArray("sources") ?: JSONArray()
     val devices = (0 until deviceArray.length()).mapNotNull { i ->
       deviceArray.optJSONObject(i)?.let { obj ->
         val platform = obj.optString("platform")
@@ -361,9 +376,56 @@ class ComposeMainActivity : ComponentActivity() {
         RecordItem("version-$i", "Decision updated", obj.optString("change_reason", obj.optString("change_type", "Decision history")), obj.optString("changed_at"))
       }
     }
-    ui = ui.copy(devices = devices.distinctBy { it.title.trim().lowercase() + "|" + it.detail.substringBefore(" ·").trim().lowercase() }, history = history, busy = false)
+    val connections = (0 until connectionArray.length()).mapNotNull { i -> connectionArray.optJSONObject(i)?.let { obj -> RecordItem(obj.optString("provider"), obj.optString("provider").replaceFirstChar { it.uppercase() }, obj.optString("account_label"), "CONNECTED", obj.optJSONArray("scopes")?.let { a -> (0 until a.length()).joinToString(" · ") { n -> a.optString(n) } }.orEmpty()) } }
+    val sources = (0 until sourceArray.length()).mapNotNull { i -> sourceArray.optJSONObject(i)?.let { obj -> RecordItem(obj.optString("id"), obj.optString("display_name"), obj.optString("provider") + " · " + obj.optString("external_id"), if (obj.optBoolean("sync_enabled")) "ACTIVE" else "PAUSED", obj.optString("last_error").ifBlank { obj.optString("last_synced_at").ifBlank { "Not synced yet" } }) } }
+    ui = ui.copy(devices = devices.distinctBy { it.title.trim().lowercase() + "|" + it.detail.substringBefore(" ·").trim().lowercase() }, history = history, providerConnections = connections, approvedSources = sources, busy = false)
   }
 
+  private fun connectProvider(provider: String) = launchWork {
+    require(provider == "google" || provider == "github") { "Unsupported provider." }
+    val response = withContext(Dispatchers.IO) { api.authorized("POST", "/api/connections/oauth/$provider/start", JSONObject().put("workspace_id", ui.selectedWorkspaceId), accessToken!!) }
+    val url = response.optString("authorization_url")
+    require(url.startsWith("https://")) { "The provider did not return a secure authorization link." }
+    startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)))
+    ui = ui.copy(status = "Complete authorization in your browser, then return to Continuum and refresh Connections.", busy = false)
+  }
+
+  private fun installGithubApp() = launchWork {
+    val response = withContext(Dispatchers.IO) { api.authorized("POST", "/api/connections/github-app/install", JSONObject().put("workspace_id", ui.selectedWorkspaceId), accessToken!!) }
+    val url = response.optString("installation_url")
+    require(url.startsWith("https://")) { "GitHub did not return a secure installation link." }
+    startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)))
+    ui = ui.copy(status = "Finish GitHub App installation in your browser, then return and refresh.", busy = false)
+  }
+
+  private fun loadSourceCatalog(provider: String) = launchWork {
+    require(provider == "google" || provider == "github") { "Choose Google Drive or GitHub." }
+    val response = withContext(Dispatchers.IO) { api.authorized("GET", "/api/sources/catalog?workspace_id=${ui.selectedWorkspaceId}&provider=$provider", null, accessToken!!) }
+    val items = response.optJSONArray("items") ?: JSONArray()
+    val catalog = (0 until items.length()).mapNotNull { i -> items.optJSONObject(i)?.let { SourceChoice(it.optString("id"), it.optString("name"), it.optString("mime_type"), provider) } }
+    ui = ui.copy(sourceCatalog = catalog, catalogProvider = provider, status = if (catalog.isEmpty()) "No selectable sources were found." else "${catalog.size} sources available. Choose only items you want Continuum to read.", busy = false)
+  }
+
+  private fun approveSource(source: SourceChoice) = launchWork {
+    val saved = withContext(Dispatchers.IO) { api.authorized("POST", "/api/sources", JSONObject().put("workspace_id", ui.selectedWorkspaceId).put("provider", source.provider).put("external_id", source.id).put("display_name", source.name).put("mime_type", source.mimeType), accessToken!!) }
+    val sourceId = saved.optJSONObject("source")?.optString("id").orEmpty()
+    require(sourceId.isNotBlank()) { "The selected source was not saved." }
+    val result = withContext(Dispatchers.IO) { api.authorized("POST", "/api/sources/$sourceId/sync", JSONObject(), accessToken!!) }
+    ui = ui.copy(status = if (result.optBoolean("unchanged")) "Approved source checked. No new changes were found." else "Approved source synced. ${result.optInt("candidate_count")} suggestions are ready for review.", busy = false)
+    loadConnections()
+  }
+
+  private fun toggleSource(sourceId: String, enabled: Boolean) = launchWork {
+    withContext(Dispatchers.IO) { api.authorized("PATCH", "/api/sources/$sourceId", JSONObject().put("sync_enabled", enabled), accessToken!!) }
+    ui = ui.copy(status = if (enabled) "Source sync resumed." else "Source sync paused.", busy = false)
+    loadConnections()
+  }
+
+  private fun removeSource(sourceId: String) = launchWork {
+    withContext(Dispatchers.IO) { api.authorized("DELETE", "/api/sources/$sourceId", null, accessToken!!) }
+    ui = ui.copy(status = "Approved source removed.", busy = false)
+    loadConnections()
+  }
   private fun resolveDrift(id: String, resolution: String) = launchWork {
     withContext(Dispatchers.IO) {
       api.authorized("POST", "/api/drift/$id/resolve",
@@ -496,7 +558,9 @@ private fun ContinuumTheme(dark: Boolean, content: @Composable () -> Unit) {
 private fun ContinuumRoot(
   state: UiState, onState: (UiState) -> Unit,
   onSignIn: suspend () -> Unit, onSignUp: suspend () -> Unit, onRecoverPassword: suspend () -> Unit, onCreateWorkspace: suspend () -> Unit,
-  onRefresh: () -> Unit, onLoadCandidates: () -> Unit, onLoadConnections: () -> Unit, onResolveDrift: (String, String) -> Unit, onAcceptCandidate: (RecordItem) -> Unit,
+  onRefresh: () -> Unit, onLoadCandidates: () -> Unit, onLoadConnections: () -> Unit,
+  onConnectProvider: (String) -> Unit, onLoadSourceCatalog: (String) -> Unit, onApproveSource: (SourceChoice) -> Unit,
+  onToggleSource: (String, Boolean) -> Unit, onRemoveSource: (String) -> Unit, onInstallGithubApp: () -> Unit, onResolveDrift: (String, String) -> Unit, onAcceptCandidate: (RecordItem) -> Unit,
   onDismissCandidate: (RecordItem) -> Unit, onGeneratePack: () -> Unit, onCopyPack: () -> Unit,
   onApproveCapture: () -> Unit, onCreateDecision: (String, String) -> Unit, onSignOut: () -> Unit,
   onToggleTheme: () -> Unit
@@ -795,7 +859,7 @@ private fun MainWorkspaceScreen(
             Destination.HOME -> HomeScreen(state, onState, onRefresh, onLoadCandidates, onGeneratePack, onCopyPack, onApproveCapture)
             Destination.MEMORY -> MemoryScreen(state, onState, onOpenNewItem)
             Destination.REVIEW -> ReviewScreen(state, onReview, onLoadCandidates, onResolveDrift)
-            Destination.CONNECT -> ConnectionsScreen(state, onSignOut)
+            Destination.CONNECT -> ConnectionsScreen(state, onSignOut, onLoadConnections, onConnectProvider, onLoadSourceCatalog, onApproveSource, onToggleSource, onRemoveSource, onInstallGithubApp)
           }
         }
       }
@@ -1090,52 +1154,29 @@ private fun ReviewScreen(state: UiState, onReview: (RecordItem) -> Unit, onReloa
 }
 
 @Composable
-private fun ConnectionsScreen(state: UiState, onSignOut: () -> Unit) {
+private fun ConnectionsScreen(state: UiState, onSignOut: () -> Unit, onRefresh: () -> Unit, onConnectProvider: (String) -> Unit, onLoadCatalog: (String) -> Unit, onApproveSource: (SourceChoice) -> Unit, onToggleSource: (String, Boolean) -> Unit, onRemoveSource: (String) -> Unit, onInstallGithubApp: () -> Unit) {
   LazyColumn(contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-    item { Eyebrow("DEVICES & SOURCES"); Text("Connected with intention.", style = MaterialTheme.typography.headlineMedium) }
-    item {
-      EditorialCard {
-        Eyebrow("AI PLATFORMS")
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          listOf("ChatGPT", "Claude", "Gemini").forEach { platform ->
-            Surface(Modifier.weight(1f), color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(12.dp)) {
-              Column(Modifier.padding(vertical = 12.dp, horizontal = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(platform, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
-                Text("Share ready", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-              }
-            }
-          }
-        }
-        Text("Handoff destinations only. No AI account is connected.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    item { Eyebrow("ACCOUNTS & SOURCES"); Text("Connected with intention.", style = MaterialTheme.typography.headlineMedium); Text("Connect Google or GitHub, then approve only the files or repositories Continuum may read.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant); OutlinedButton(onClick = onRefresh, enabled = !state.busy, modifier = Modifier.fillMaxWidth()) { Text("Refresh connections") } }
+    item { EditorialCard {
+      Eyebrow("PROVIDER ACCOUNTS")
+      listOf("google" to "Google", "github" to "GitHub").forEach { (key, label) ->
+        val connected = state.providerConnections.firstOrNull { it.id == key }
+        Row(verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text(label, style = MaterialTheme.typography.titleMedium); Text(connected?.detail ?: "Not connected", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant); if (connected != null) Text(connected.metadata, style = MaterialTheme.typography.labelSmall, maxLines = 2, overflow = TextOverflow.Ellipsis) }; if (connected == null) Button(onClick = { onConnectProvider(key) }, enabled = !state.busy) { Text("Connect") } else StatusPill("CONNECTED", Semantic.Confirmed) }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
       }
-    }
-    item {
-      EditorialCard {
-        Eyebrow("YOUR DEVICES")
-        if (state.devices.isEmpty()) Text("No registered devices found.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        state.devices.forEach { device ->
-          Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Outlined.Devices, null, tint = MaterialTheme.colorScheme.primary)
-            Spacer(Modifier.width(12.dp))
-            Column { Text(device.title, style = MaterialTheme.typography.titleMedium); Text(device.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-          }
-          HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        }
-      }
-    }
+      Text("Authorization does not automatically import content. You choose each source below.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    } }
+    item { EditorialCard { Eyebrow("GITHUB PRIVATE REPOSITORIES"); Text("Install the Continuum GitHub App", style = MaterialTheme.typography.titleMedium); Text("The GitHub App separately grants repository access, limited to repositories you select during installation.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant); OutlinedButton(onClick = onInstallGithubApp, enabled = !state.busy && state.providerConnections.any { it.id == "github" }, modifier = Modifier.fillMaxWidth()) { Text("Install / manage GitHub App") } } }
+    item { EditorialCard { Eyebrow("CHOOSE WHAT CONTINUUM CAN READ"); Text("Google Drive", style = MaterialTheme.typography.titleMedium); Text("Browse Drive files after connecting Google. Only selected supported text files and Google Docs are synced.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant); OutlinedButton(onClick = { onLoadCatalog("google") }, enabled = !state.busy && state.providerConnections.any { it.id == "google" }, modifier = Modifier.fillMaxWidth()) { Text("Browse Google Drive") }; HorizontalDivider(); Text("GitHub repositories", style = MaterialTheme.typography.titleMedium); Text("Browse repositories available to your account or GitHub App installation.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant); OutlinedButton(onClick = { onLoadCatalog("github") }, enabled = !state.busy && state.providerConnections.any { it.id == "github" }, modifier = Modifier.fillMaxWidth()) { Text("Browse GitHub repositories") } } }
+    if (state.sourceCatalog.isNotEmpty()) item { EditorialCard { Eyebrow("AVAILABLE ${state.catalogProvider.uppercase()} SOURCES"); state.sourceCatalog.forEach { source -> Row(verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text(source.name, style = MaterialTheme.typography.titleSmall); Text(source.id, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis) }; Button(onClick = { onApproveSource(source) }, enabled = !state.busy) { Text("Approve & sync") } }; HorizontalDivider() } } }
+    item { EditorialCard { Eyebrow("APPROVED SOURCES"); if (state.approvedSources.isEmpty()) Text("No sources approved yet.", color = MaterialTheme.colorScheme.onSurfaceVariant); state.approvedSources.forEach { source -> Text(source.title, style = MaterialTheme.typography.titleMedium); Text(source.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant); Text(source.metadata, style = MaterialTheme.typography.labelSmall); Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { OutlinedButton(onClick = { onToggleSource(source.id, source.status != "ACTIVE") }, enabled = !state.busy, modifier = Modifier.weight(1f)) { Text(if (source.status == "ACTIVE") "Pause" else "Resume") }; TextButton(onClick = { onRemoveSource(source.id) }, enabled = !state.busy) { Text("Remove") } }; HorizontalDivider() } } }
+    item { EditorialCard { Eyebrow("YOUR DEVICES"); if (state.devices.isEmpty()) Text("No registered devices found.", color = MaterialTheme.colorScheme.onSurfaceVariant); state.devices.forEach { device -> Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Outlined.Devices, null, tint = MaterialTheme.colorScheme.primary); Spacer(Modifier.width(12.dp)); Column { Text(device.title, style = MaterialTheme.typography.titleMedium); Text(device.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } }; HorizontalDivider() } } }
     item { ConnectionRow("Android Share", "AVAILABLE", "Share selected text to Continuum. Review it before approving.", Icons.AutoMirrored.Outlined.Send) }
-    item { ConnectionRow("Browser extension", "SEPARATE INSTALL", "Capture only text you explicitly select and submit.", Icons.Outlined.Devices) }
-    item { ConnectionRow("Background sync", "APPROVED CAPTURES ONLY", "Encrypted captures you approved in the foreground can sync when a network is available.", Icons.Outlined.Shield) }
-    item {
-      EditorialCard {
-        Eyebrow("PRIVACY BOUNDARY")
-        Text("No keyboard, screen, notification or clipboard monitoring. No background conversation scraping.", style = MaterialTheme.typography.bodyLarge)
-      }
-    }
+    item { ConnectionRow("Background sync", "APPROVED SOURCES ONLY", "Only sources you approved can be synced. Pause or remove each source at any time.", Icons.Outlined.Shield) }
+    item { ConnectionRow("Privacy boundary", "NO PASSIVE MONITORING", "No keyboard, screen, notification or clipboard monitoring. No background conversation scraping.", Icons.Outlined.Lock) }
     item { OutlinedButton(onClick = onSignOut, modifier = Modifier.fillMaxWidth()) { Text("Sign out") } }
   }
 }
-
 @Composable
 private fun ConnectionRow(title: String, state: String, detail: String, icon: androidx.compose.ui.graphics.vector.ImageVector) {
   EditorialCard {
