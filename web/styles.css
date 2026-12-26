@@ -169,3 +169,11 @@ button:disabled{opacity:.55;cursor:not-allowed;transform:none!important}
 .attention-check{display:grid;place-items:center;width:25px;height:25px;flex:0 0 auto;border-radius:50%;background:var(--sage-soft);color:var(--sage);font-weight:800}
 @media(max-width:760px){.attention-panel{padding:16px}.attention-item{align-items:flex-start;gap:10px}.attention-link{padding-top:3px}}
 @media(max-width:390px){.attention-item{display:block}.attention-link{display:inline-block;margin-top:8px}}
+
+/* Editable, readable context handoff */
+.pack-result{margin-top:20px;padding-top:18px;border-top:1px solid var(--line)}
+.pack-meta{font-size:10px;line-height:1.6;color:var(--muted);margin:0 0 12px}
+.pack-result label{margin:0 0 8px!important}
+.pack-result textarea{min-height:300px;font-family:var(--font-ui);font-size:12px;line-height:1.75;white-space:pre-wrap}
+.pack-help{margin:8px 0 13px}
+.pack-result .secondary{width:100%}
