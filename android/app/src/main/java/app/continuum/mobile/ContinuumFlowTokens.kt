@@ -3,6 +3,8 @@ package app.continuum.mobile
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.font.FontFamily
 
 /**
  * Android adaptation of /design-system/tokens/*.json.
@@ -47,3 +49,19 @@ internal object FlowDimensions {
   val cardGap: Dp = 12.dp
 }
 
+
+internal object FlowTypography {
+  val family: FontFamily = FontFamily.SansSerif
+  val displaySize = 34.sp
+  val displayLineHeight = 40.sp
+  val pageTitleSize = 28.sp
+  val pageTitleLineHeight = 34.sp
+  val sectionSize = 21.sp
+  val sectionLineHeight = 27.sp
+  val cardTitleSize = 17.sp
+  val bodySize = 16.sp
+  val bodyLineHeight = 24.sp
+  val supportingSize = 14.sp
+  val supportingLineHeight = 21.sp
+  val labelSize = 12.sp
+}
