@@ -92,6 +92,10 @@ export function compileContext(input: {
     unresolved_questions: input.questions.filter((q) => q.status === 'open'),
     rejected_alternatives: rejected,
     implementation_state: input.implementation,
-    provenance: {\n      selection_method: 'Confirmed decisions are always retained. Other relevant items are ranked by shared task terms; open questions, rejected decisions and implementation state remain visible in their dedicated sections.',\n      records: [...manifest.values()]\n    },\n    provenance_note: 'Source references identify the workspace records used to assemble this handoff. The handoff is a snapshot, not a live view.'
+    provenance: {
+      selection_method: 'Confirmed decisions are always retained. Other relevant items are ranked by shared task terms; open questions, rejected decisions and implementation state remain visible in their dedicated sections.',
+      records: [...manifest.values()]
+    },
+    provenance_note: 'Source references identify the workspace records used to assemble this handoff. The handoff is a snapshot, not a live view.'
   };
 }
