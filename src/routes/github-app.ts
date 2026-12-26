@@ -51,7 +51,7 @@ export async function githubAppRoutes(app:FastifyInstance) {
         auth:{autoRefreshToken:false,persistSession:false},global:{headers:{Authorization:'Bearer '+saved.accessToken}}
       });
       const installationId=Number(query.installation_id);
-      if(query.setup_action==='install') {
+      if(query.setup_action==='install' || query.setup_action==='update') {
         const token=await import('../services/github-app.js').then(m=>m.createInstallationToken(installationId));
         const response=await fetch('https://api.github.com/installation/repositories?per_page=1',{
           headers:{Authorization:'Bearer '+token,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28','User-Agent':'Continuum'},
