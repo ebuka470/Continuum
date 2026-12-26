@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('../src/config.js', () => ({
   config: {
     GEMINI_API_KEY: 'test-api-key',
-    GEMINI_MODEL: 'gemini-2.5-flash'
+    GEMINI_MODEL: 'gemini-3.5-flash-lite'
   }
 }));
 
@@ -13,7 +13,7 @@ import { extractDecisionCandidates } from '../src/services/extraction.js';
 describe('extractDecisionCandidates', () => {
   beforeEach(() => {
     config.GEMINI_API_KEY = 'test-api-key';
-    config.GEMINI_MODEL = 'gemini-2.5-flash';
+    config.GEMINI_MODEL = 'gemini-3.5-flash-lite';
     vi.stubGlobal('fetch', vi.fn());
   });
 
@@ -58,12 +58,15 @@ describe('extractDecisionCandidates', () => {
       confidence: 1
     }]);
     expect(fetch).toHaveBeenCalledWith(
-      expect.stringContaining('/models/gemini-2.5-flash:generateContent'),
+      expect.stringContaining('/models/gemini-3.5-flash-lite:generateContent'),
       expect.objectContaining({
         method: 'POST',
-        headers: expect.objectContaining({ 'x-goog-api-key': 'test-api-key' })
+        headers: expect.objectContaining({ 'x-goog-api-key': 'test-api-key' }),
+        body: expect.stringContaining('"thinkingLevel":"MINIMAL"')
       })
     );
+    const requestBody = JSON.parse(vi.mocked(fetch).mock.calls[0][1]?.body as string);
+    expect(requestBody.generationConfig).not.toHaveProperty('temperature');
   });
 
   it('returns an empty list when the model has no candidate text', async () => {
