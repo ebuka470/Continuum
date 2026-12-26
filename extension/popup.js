@@ -7,7 +7,7 @@ const status = (message, error = false) => {
   $("status").textContent = message;
   $("status").classList.toggle("error", error);
 };
-function confirmFlow(message, title = "Review before sending", actionLabel = "Approve and save") {
+function confirmFlow(message, title = "Review before sending", actionLabel = "Approve and save", cancelLabel = "Go back") {
   return new Promise(resolve => {
     const dialog = document.createElement("dialog");
     dialog.className = "flow-dialog";
@@ -26,7 +26,7 @@ function confirmFlow(message, title = "Review before sending", actionLabel = "Ap
     actions.className = "flow-dialog-actions";
     const cancel = document.createElement("button");
     cancel.className = "secondary";
-    cancel.textContent = "Go back";
+    cancel.textContent = cancelLabel;
     const approve = document.createElement("button");
     approve.textContent = actionLabel;
     actions.append(cancel, approve);
@@ -50,54 +50,61 @@ function confirmFlow(message, title = "Review before sending", actionLabel = "Ap
   });
 }
 
-const readSession = () => new Promise((resolve) => chrome.storage.session.get(["access_token","refresh_token"], resolve));
-const saveSession = (session) => new Promise((resolve) => chrome.storage.session.set({
-  access_token:session.access_token,
-  ...(session.refresh_token ? {refresh_token:session.refresh_token} : {})
-}, resolve));
-const clearSession = () => new Promise((resolve) => chrome.storage.session.clear(resolve));
-const readDeviceId = () => new Promise((resolve) => chrome.storage.local.get(["device_id"], (data) => {
-  if (data.device_id) return resolve(data.device_id);
-  const id = crypto.randomUUID();
-  chrome.storage.local.set({device_id:id}, () => resolve(id));
-}));
-let refreshPromise = null;
+const PLATFORM_HOSTS = {"chatgpt.com":"chatgpt","chat.openai.com":"chatgpt","claude.ai":"claude","gemini.google.com":"gemini"};
+const session = chrome.storage.session;
+class AuthError extends Error {}
 
-async function refreshSession() {
-  const session = await readSession();
-  if (!session.refresh_token) throw new Error("Your session expired. Please sign in again.");
-  if (!refreshPromise) {
-    refreshPromise = (async () => {
-      const response = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=refresh_token`, {
-        method:"POST",
-        headers:{"Content-Type":"application/json","apikey":SUPABASE_PUBLISHABLE_KEY},
-        body:JSON.stringify({refresh_token:session.refresh_token})
-      });
-      const payload = await response.json().catch(() => ({}));
-      if (!response.ok || !payload.access_token) {
-        await clearSession();
-        throw new Error("Your session expired. Please sign in again.");
-      }
-      await saveSession(payload);
-    })().finally(() => { refreshPromise = null; });
-  }
+const readSession = () => session.get(["access_token","refresh_token"]);
+const saveSession = (value) => session.set({
+  access_token:value.access_token,
+  ...(value.refresh_token ? {refresh_token:value.refresh_token} : {})
+});
+// Removes only the tokens, so an expired session does not throw away a draft.
+const clearAuth = () => session.remove(["access_token","refresh_token"]);
+async function readDeviceId() {
+  const data = await chrome.storage.local.get("device_id");
+  if (data.device_id) return data.device_id;
+  const id = crypto.randomUUID();
+  await chrome.storage.local.set({device_id:id});
+  return id;
+}
+
+async function request(url, options) {
+  try { return await fetch(url, options); }
+  catch { throw new Error("Couldn’t reach Continuum. Check your connection and try again. You are still signed in."); }
+}
+
+let refreshPromise = null;
+function refreshSession() {
+  refreshPromise ||= (async () => {
+    const { refresh_token } = await readSession();
+    if (!refresh_token) throw new AuthError("Your session expired. Please sign in again.");
+    const response = await request(`${SUPABASE_URL}/auth/v1/token?grant_type=refresh_token`, {
+      method:"POST",
+      headers:{"Content-Type":"application/json",apikey:SUPABASE_PUBLISHABLE_KEY},
+      body:JSON.stringify({refresh_token})
+    });
+    const payload = await response.json().catch(() => ({}));
+    // Only a rejected token ends the session. Server trouble and rate limits do not.
+    if ([400,401,403].includes(response.status)) {
+      await clearAuth();
+      throw new AuthError("Your session expired. Please sign in again.");
+    }
+    if (!response.ok || !payload.access_token) throw new Error("Couldn’t refresh your session just now. Try again shortly.");
+    await saveSession(payload);
+  })().finally(() => { refreshPromise = null; });
   return refreshPromise;
 }
 
 async function api(path, options = {}, retried = false) {
-  const session = await readSession();
-  const usedToken = session.access_token;
-  const response = await fetch(API_BASE + path, {
+  const current = await readSession();
+  if (!current.access_token) throw new AuthError("Please sign in.");
+  const response = await request(API_BASE + path, {
     ...options,
-    headers: {
-      "Content-Type":"application/json",
-      ...(usedToken ? {Authorization:`Bearer ${usedToken}`} : {}),
-      ...(options.headers || {})
-    }
+    headers: {"Content-Type":"application/json", Authorization:`Bearer ${current.access_token}`, ...(options.headers || {})}
   });
-  if (response.status === 401 && !retried && session.refresh_token) {
-    const latest = await readSession();
-    if (latest.access_token === usedToken) await refreshSession();
+  if (response.status === 401 && !retried) {
+    await refreshSession();
     return api(path, options, true);
   }
   const payload = await response.json().catch(() => ({}));
@@ -106,27 +113,98 @@ async function api(path, options = {}, retried = false) {
 }
 
 async function signIn(email, password) {
-  const response = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=password`, {
+  const response = await request(`${SUPABASE_URL}/auth/v1/token?grant_type=password`, {
     method:"POST",
-    headers:{"Content-Type":"application/json","apikey":SUPABASE_PUBLISHABLE_KEY},
+    headers:{"Content-Type":"application/json",apikey:SUPABASE_PUBLISHABLE_KEY},
     body:JSON.stringify({email,password})
   });
   const payload = await response.json().catch(() => ({}));
   if (!response.ok || !payload.access_token) throw new Error(payload.msg || payload.message || "Sign-in failed.");
+  // Never show one account’s draft to another.
+  const { owner } = await session.get("owner");
+  if (owner && owner !== payload.user?.id) {
+    await session.remove(["draft","incoming"]);
+    restoreFields({});
+  }
+  await session.set({owner:payload.user?.id || ""});
   await saveSession(payload);
+}
+
+/* Drafts live in session storage: they survive closing the panel, not closing the browser. */
+let sourceUrl = "";
+let packWorkspace = "";
+function updateCapture() {
+  const length = $("capture-text").value.length;
+  $("capture-count").textContent = length ? `${length.toLocaleString()} characters` : "Nothing captured";
+  if (!length) sourceUrl = "";
+  $("source-line").hidden = !sourceUrl;
+  $("source-url").textContent = sourceUrl ? `From ${sourceUrl}` : "";
+}
+function saveDraft() {
+  return session.set({draft:{
+    capture:$("capture-text").value, platform:$("platform").value, sourceUrl,
+    task:$("task").value, target:$("target").value,
+    pack:$("pack-content").value, packWorkspace
+  }}).catch(() => status("This draft is too large to keep if you close the panel.", true));
+}
+function restoreFields(draft) {
+  $("capture-text").value = draft.capture || "";
+  $("platform").value = draft.platform || "other";
+  $("task").value = draft.task || "";
+  $("target").value = draft.target || "generic";
+  $("pack-content").value = draft.pack || "";
+  sourceUrl = draft.sourceUrl || "";
+  packWorkspace = draft.packWorkspace || "";
+  updateCapture();
+}
+function showPack() {
+  $("pack-result").hidden = !($("pack-content").value && packWorkspace === $("workspace").value);
+}
+
+function cleanUrl(raw) {
+  try {
+    const url = new URL(raw);
+    if (!["http:","https:"].includes(url.protocol)) return "";
+    const clean = url.origin + url.pathname;
+    return clean.length <= 500 ? clean : "";
+  } catch { return ""; }
+}
+function applyCapture({text, url}) {
+  $("capture-text").value = text.slice(0,100000);
+  sourceUrl = cleanUrl(url);
+  $("platform").value = (sourceUrl && PLATFORM_HOSTS[new URL(sourceUrl).hostname]) || "other";
+  updateCapture();
+  status("Selection loaded for review. It has not been uploaded.");
+  return saveDraft();
+}
+
+// Selections sent from the right-click menu, handled one at a time.
+let incomingQueue = Promise.resolve();
+function consumeIncoming() {
+  incomingQueue = incomingQueue.then(async () => {
+    if ($("workspace-panel").hidden) return;
+    const { incoming } = await session.get("incoming");
+    if (!incoming) return;
+    await session.remove("incoming");
+    const draft = $("capture-text").value.trim();
+    if (draft && draft !== incoming.text.trim() && !await confirmFlow(
+      "You have an unsent draft. Replace it with the text you just selected?", "Replace your draft?", "Replace draft", "Keep draft")) return;
+    await applyCapture(incoming);
+  }).catch(error => status(error.message, true));
+  return incomingQueue;
 }
 
 async function loadWorkspaces() {
   const result = await api("/api/workspaces");
+  const workspaces = result.workspaces || [];
+  const { workspace_id } = await chrome.storage.local.get("workspace_id");
   const select = $("workspace");
   select.replaceChildren();
-  for (const workspace of result.workspaces || []) {
-    const option = document.createElement("option");
-    option.value = workspace.id;
-    option.textContent = workspace.name;
-    select.append(option);
-  }
-  if (!select.options.length) status("No workspaces yet. Create one in the Continuum app, then reopen this extension.", true);
+  const remembered = workspaces.some(item => item.id === workspace_id);
+  if (!remembered && workspaces.length > 1) select.append(new Option("Choose a project…", ""));
+  for (const workspace of workspaces) select.append(new Option(workspace.name, workspace.id));
+  if (remembered) select.value = workspace_id;
+  if (!workspaces.length) status("No workspaces yet. Create one in the Continuum app, then reopen this panel.", true);
   else status("Connected. Choose a workspace and review any capture before saving.");
 }
 
@@ -172,7 +250,7 @@ async function loadCandidates() {
         await api(`/api/candidates/${encodeURIComponent(candidate.id)}/accept`, {method:"POST",body:"{}"});
         status("Created as a proposed decision. It is not confirmed; confirm it in Continuum when ready.");
         await loadCandidates();
-      } catch (error) { status(error.message, true); promote.disabled = false; }
+      } catch (error) { fail(error); promote.disabled = false; }
     });
     const dismiss = document.createElement("button");
     dismiss.className = "quiet";
@@ -185,7 +263,7 @@ async function loadCandidates() {
         await api(`/api/candidates/${encodeURIComponent(candidate.id)}/dismiss`, {method:"POST",body:"{}"});
         status("Candidate dismissed.");
         await loadCandidates();
-      } catch (error) { status(error.message, true); dismiss.disabled = false; }
+      } catch (error) { fail(error); dismiss.disabled = false; }
     });
     actions.append(promote, dismiss);
     card.append(title, description, meta, actions);
@@ -193,15 +271,31 @@ async function loadCandidates() {
   }
 }
 
+function showPanel(signedIn) {
+  $("login-panel").hidden = signedIn;
+  $("workspace-panel").hidden = !signedIn;
+}
+function fail(error) {
+  if (error instanceof AuthError) { showPanel(false); $("retry").hidden = true; }
+  status(error.message, true);
+}
+
 async function showSignedIn() {
-  $("login-panel").hidden = true;
-  $("workspace-panel").hidden = false;
-  await loadWorkspaces();
+  showPanel(true);
+  $("retry").hidden = true;
+  try {
+    await loadWorkspaces();
+    showPack();
+    await consumeIncoming();
+    if ($("workspace").value) await loadCandidates();
+  } catch (error) {
+    $("retry").hidden = error instanceof AuthError;
+    return fail(error);
+  }
   try {
     const device_id = await readDeviceId();
     await api("/api/devices/register", {method:"POST",body:JSON.stringify({device_id,device_name:"Chrome extension",platform:"chrome"})});
   } catch (error) { status("Signed in, but connected-device status could not be updated: " + error.message, true); }
-  if ($("workspace").value) await loadCandidates();
 }
 
 $("login-form").addEventListener("submit", async (event) => {
@@ -211,17 +305,22 @@ $("login-form").addEventListener("submit", async (event) => {
   try {
     status("Signing in…");
     await signIn($("email").value.trim(), $("password").value);
+    $("password").value = "";
     await showSignedIn();
   } catch (error) {
-    await clearSession();
     status(error.message, true);
   } finally { button.disabled = false; }
 });
 
+$("retry").addEventListener("click", showSignedIn);
+
 $("sign-out").addEventListener("click", async () => {
-  await clearSession();
-  $("workspace-panel").hidden = true;
-  $("login-panel").hidden = false;
+  await session.clear();
+  restoreFields({});
+  showPack();
+  $("candidate-list").replaceChildren();
+  $("retry").hidden = true;
+  showPanel(false);
   $("password").value = "";
   status("Signed out.");
 });
@@ -230,43 +329,61 @@ $("capture-selection").addEventListener("click", async () => {
   try {
     const [tab] = await chrome.tabs.query({active:true,currentWindow:true});
     if (!tab?.id) throw new Error("No active tab found.");
-    const [result] = await chrome.scripting.executeScript({
-      target:{tabId:tab.id},
-      func:() => window.getSelection()?.toString() || ""
-    });
-    const selected = result?.result || "";
-    if (!selected.trim()) throw new Error("Select some text on the page first, then press Capture selected text.");
-    $("capture-text").value = selected.slice(0,100000);
-    $("capture-count").textContent = `${$("capture-text").value.length.toLocaleString()} characters`;
-    status("Selection loaded for review. It has not been uploaded.");
+    let result;
+    try {
+      [result] = await chrome.scripting.executeScript({
+        target:{tabId:tab.id},
+        func:() => ({text:window.getSelection()?.toString() || "", url:location.href})
+      });
+    } catch {
+      throw new Error("Continuum can’t read this tab yet. Right-click your selection and choose Send to Continuum, or click the toolbar icon on this tab first.");
+    }
+    if (!result?.result?.text.trim()) throw new Error("Select some text on the page first, then press Capture selected text.");
+    await applyCapture(result.result);
   } catch (error) { status(error.message, true); }
 });
 
-$("workspace").addEventListener("change", async () => { try { await loadCandidates(); } catch (error) { status(error.message, true); } });
-$("refresh-candidates").addEventListener("click", async () => { try { await loadCandidates(); status("Candidate list refreshed."); } catch (error) { status(error.message, true); } });
-
-$("capture-text").addEventListener("input", () => {
-  $("capture-count").textContent = $("capture-text").value ? `${$("capture-text").value.length.toLocaleString()} characters` : "Nothing captured";
+$("workspace").addEventListener("change", async () => {
+  try {
+    await chrome.storage.local.set({workspace_id:$("workspace").value});
+    showPack();
+    await loadCandidates();
+  } catch (error) { fail(error); }
 });
+$("refresh-candidates").addEventListener("click", async () => { try { await loadCandidates(); status("Candidate list refreshed."); } catch (error) { fail(error); } });
+
+$("capture-text").addEventListener("input", () => { updateCapture(); saveDraft(); });
+$("task").addEventListener("input", saveDraft);
+$("platform").addEventListener("change", saveDraft);
+$("target").addEventListener("change", saveDraft);
+$("remove-source").addEventListener("click", () => { sourceUrl = ""; updateCapture(); saveDraft(); });
 
 $("save-capture").addEventListener("click", async () => {
   const content = $("capture-text").value.trim();
   const workspace_id = $("workspace").value;
+  const source_platform = $("platform").value;
+  const source_conversation = sourceUrl;
   if (!workspace_id) return status("Choose a workspace first.", true);
   if (!content) return status("There is no text to save.", true);
-  if (!await confirmFlow("Only this text excerpt will be submitted for extraction. Continuum stores structured results and a content hash, not the raw excerpt. Do not include passwords or secrets.", "Approve this capture")) return;
+  const name = $("workspace").selectedOptions[0].textContent;
+  if (!await confirmFlow(`This text will be saved to “${name}” and submitted for extraction. Continuum stores structured results, a content hash${source_conversation ? " and the page address" : ""}, not the raw text. Do not include passwords or secrets.`, "Approve this capture")) return;
   $("save-capture").disabled = true;
   try {
     const result = await api("/api/ingest", {
       method:"POST",
       headers:{"Idempotency-Key":crypto.randomUUID()},
-      body:JSON.stringify({consent:true,workspace_id,source_platform:$("platform").value,content,metadata:{capture_method:"user_selected_text",client_version:"0.1.0"}})
+      body:JSON.stringify({consent:true,workspace_id,source_platform,content,
+        ...(source_conversation ? {source_conversation} : {}),
+        metadata:{capture_method:"user_selected_text",client_version:chrome.runtime.getManifest().version}})
     });
-    $("capture-text").value = "";
-    $("capture-count").textContent = "Nothing captured";
+    if ($("capture-text").value.trim() === content) {
+      $("capture-text").value = "";
+      updateCapture();
+      await saveDraft();
+    }
     status(`Saved. ${result.candidate_count || 0} candidate(s) found. Review each suggestion below.`);
     await loadCandidates();
-  } catch (error) { status(error.message, true); }
+  } catch (error) { fail(error); }
   finally { $("save-capture").disabled = false; }
 });
 
@@ -277,11 +394,12 @@ $("build-pack").addEventListener("click", async () => {
   $("build-pack").disabled = true;
   try {
     const result = await api("/api/context/pack", {method:"POST",body:JSON.stringify({workspace_id,task,target_platform:$("target").value})});
-    const content = typeof result.content === "string" ? result.content : JSON.stringify(result.content,null,2);
-    $("pack-content").value = content;
-    $("pack-result").hidden = false;
+    $("pack-content").value = formatContextPack(result.content);
+    packWorkspace = workspace_id;
+    showPack();
+    await saveDraft();
     status("Context pack generated. Review it before pasting it into another AI assistant.");
-  } catch (error) { status(error.message, true); }
+  } catch (error) { fail(error); }
   finally { $("build-pack").disabled = false; }
 });
 
@@ -295,13 +413,10 @@ $("copy-pack").addEventListener("click", async () => {
 });
 
 (async () => {
-  if (SUPABASE_PUBLISHABLE_KEY === "REPLACE_WITH_SUPABASE_PUBLISHABLE_KEY") {
-    status("Setup required: add the Supabase publishable key to extension/popup.js before loading the extension.", true);
-    return;
-  }
-  const session = await readSession();
-  if (session.access_token) {
-    try { await showSignedIn(); }
-    catch (error) { await clearSession(); $("login-panel").hidden = false; $("workspace-panel").hidden = true; status(error.message, true); }
-  }
+  const stored = await session.get(["access_token","draft"]);
+  restoreFields(stored.draft || {});
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area === "session" && changes.incoming?.newValue) consumeIncoming();
+  });
+  if (stored.access_token) await showSignedIn();
 })();
