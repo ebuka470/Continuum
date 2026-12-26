@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.view.HapticFeedbackConstants
+import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -42,6 +43,7 @@ import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.SyncProblem
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -70,26 +72,32 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.UUID
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.Duration
 
 private val LightScheme = lightColorScheme(
-  primary = Color(0xFFA45F48), onPrimary = Color(0xFFFFFCF7),
-  secondary = Color(0xFF708574), onSecondary = Color(0xFFFFFFFF),
-  tertiary = Color(0xFF9A743B), onTertiary = Color(0xFFFFFFFF),
-  background = Color(0xFFF4F1EA), onBackground = Color(0xFF252821),
-  surface = Color(0xFFFAF8F3), onSurface = Color(0xFF252821),
-  surfaceVariant = Color(0xFFEAE6DD), onSurfaceVariant = Color(0xFF5F6259),
-  outline = Color(0xFFDAD5CA), outlineVariant = Color(0xFFE7E2D8),
-  error = Color(0xFFB76C63), onError = Color.White
+  primary = Color(0xFF2B4C7E), onPrimary = Color.White,
+  primaryContainer = Color(0xFFE4ECF7), onPrimaryContainer = Color(0xFF1C3558),
+  secondary = Color(0xFF2B4C7E), onSecondary = Color.White,
+  tertiary = Color(0xFF8A5300), onTertiary = Color.White,
+  background = Color(0xFFF7F5F2), onBackground = Color(0xFF1C1B18),
+  surface = Color(0xFFFFFFFF), onSurface = Color(0xFF1C1B18),
+  surfaceVariant = Color(0xFFEFECE7), onSurfaceVariant = Color(0xFF656058),
+  outline = Color(0xFFE7E2DC), outlineVariant = Color(0xFFE7E2DC),
+  error = Color(0xFFB42318), onError = Color.White
 )
 private val DarkScheme = darkColorScheme(
-  primary = Color(0xFFD09275), onPrimary = Color(0xFF29150F),
-  secondary = Color(0xFFA5B9A3), onSecondary = Color(0xFF172219),
-  tertiary = Color(0xFFD8B77A), onTertiary = Color(0xFF2B2110),
-  background = Color(0xFF171B18), onBackground = Color(0xFFF0EEE5),
-  surface = Color(0xFF202722), onSurface = Color(0xFFF0EEE5),
-  surfaceVariant = Color(0xFF2B352E), onSurfaceVariant = Color(0xFFC9CEC3),
-  outline = Color(0xFF465047), outlineVariant = Color(0xFF39443B),
-  error = Color(0xFFD58B81), onError = Color(0xFF2A100D)
+  primary = Color(0xFF9BB8E2), onPrimary = Color(0xFF10233E),
+  primaryContainer = Color(0xFF263D5D), onPrimaryContainer = Color(0xFFDCE8F8),
+  secondary = Color(0xFF9BB8E2), onSecondary = Color(0xFF10233E),
+  tertiary = Color(0xFFE4B96F), onTertiary = Color(0xFF352400),
+  background = Color(0xFF171B22), onBackground = Color(0xFFF0EEE9),
+  surface = Color(0xFF202630), onSurface = Color(0xFFF0EEE9),
+  surfaceVariant = Color(0xFF303946), onSurfaceVariant = Color(0xFFC3CAD4),
+  outline = Color(0xFF485464), outlineVariant = Color(0xFF3A4655),
+  error = Color(0xFFFFB4AB), onError = Color(0xFF690005)
 )
 
 private enum class Destination(val label: String) {
@@ -145,6 +153,7 @@ class ComposeMainActivity : ComponentActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     enableEdgeToEdge()
+    window.decorView.systemUiVisibility = window.decorView.systemUiVisibility or View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
     val prefs = getSharedPreferences("continuum", Context.MODE_PRIVATE)
     ui = ui.copy(
       dark = prefs.getBoolean("dark_mode", false),
@@ -154,6 +163,10 @@ class ComposeMainActivity : ComponentActivity() {
       intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty() else ""
     if (shared.isNotBlank()) ui = ui.copy(captureText = shared.take(100000), status = "Shared text is ready for your review. It has not been uploaded.")
     setContent {
+      SideEffect {
+        val flags = window.decorView.systemUiVisibility
+        window.decorView.systemUiVisibility = if (!ui.dark) flags or View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR else flags and View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR.inv()
+      }
       ContinuumTheme(ui.dark) {
         ContinuumRoot(
           state = ui,
@@ -301,20 +314,20 @@ class ComposeMainActivity : ComponentActivity() {
     val devices = (0 until deviceArray.length()).mapNotNull { i ->
       deviceArray.optJSONObject(i)?.let { obj ->
         RecordItem(obj.optString("id", i.toString()), obj.optString("device_name", "Device"),
-          "${obj.optString("platform")} · Last active ${obj.optString("last_seen_at")}", "REGISTERED")
+          "${obj.optString("platform")} · ${humanTime(obj.optString("last_seen_at"))}", "REGISTERED")
       }
     }
     val history = (0 until eventArray.length()).mapNotNull { i ->
       eventArray.optJSONObject(i)?.let { obj ->
         RecordItem(obj.optString("id", i.toString()), obj.optString("summary", obj.optString("event_type", "Workspace activity")),
-          obj.optString("created_at"), obj.optString("event_type"))
+          humanTime(obj.optString("created_at")), obj.optString("event_type"))
       }
     } + (0 until versionArray.length()).mapNotNull { i ->
       versionArray.optJSONObject(i)?.let { obj ->
         RecordItem("version-$i", "Decision updated", obj.optString("change_reason", obj.optString("change_type", "Decision history")), obj.optString("changed_at"))
       }
     }
-    ui = ui.copy(devices = devices, history = history, busy = false)
+    ui = ui.copy(devices = devices.distinctBy { it.title.trim().lowercase() + "|" + it.detail.substringBefore(" ·").trim().lowercase() }, history = history, busy = false)
   }
 
   private fun resolveDrift(id: String, resolution: String) = launchWork {
@@ -432,13 +445,13 @@ private class ContinuumApi {
 @Composable
 private fun ContinuumTheme(dark: Boolean, content: @Composable () -> Unit) {
   val typography = Typography(
-    displaySmall = MaterialTheme.typography.displaySmall.copy(fontFamily = FontFamily.Serif, fontSize = 32.sp, lineHeight = 38.sp, fontWeight = FontWeight.Medium),
+    displaySmall = MaterialTheme.typography.displaySmall.copy(fontFamily = FontFamily.Default, fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.5).sp),
     headlineMedium = MaterialTheme.typography.headlineMedium.copy(fontSize = 25.sp, lineHeight = 31.sp, fontWeight = FontWeight.SemiBold),
     titleLarge = MaterialTheme.typography.titleLarge.copy(fontSize = 19.sp, fontWeight = FontWeight.SemiBold),
     titleMedium = MaterialTheme.typography.titleMedium.copy(fontSize = 16.sp, fontWeight = FontWeight.SemiBold),
     bodyLarge = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp, lineHeight = 23.sp),
     bodyMedium = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp, lineHeight = 20.sp),
-    labelSmall = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, letterSpacing = 1.1.sp, fontWeight = FontWeight.Bold)
+    labelSmall = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, letterSpacing = 0.8.sp, fontWeight = FontWeight.Medium)
   )
   MaterialTheme(colorScheme = if (dark) DarkScheme else LightScheme, typography = typography, content = content)
 }
@@ -531,7 +544,8 @@ private fun ContinuumRoot(
               }, contentDescription = destination.label)
             },
             label = { Text(destination.label) },
-            alwaysShowLabel = true
+            alwaysShowLabel = true,
+            colors = NavigationBarItemDefaults.colors(indicatorColor = MaterialTheme.colorScheme.primaryContainer, selectedIconColor = MaterialTheme.colorScheme.primary, selectedTextColor = MaterialTheme.colorScheme.primary)
           )
         }
       }
@@ -695,7 +709,7 @@ private fun MainWorkspaceScreen(
       }
       }
     }
-    if (state.status.isNotBlank()) StatusMessage(state.status, Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+
   }
 }
 
@@ -723,7 +737,7 @@ private fun HomeScreen(
             MetricCard("DECISIONS", decisions.toString(), "Established & proposed", Modifier.fillMaxWidth(), Semantic.Confirmed)
             MetricCard("CONSTRAINTS", constraints.toString(), "Non-negotiables", Modifier.fillMaxWidth(), Semantic.Constraint)
             MetricCard("OPEN QUESTIONS", questions.toString(), "Still unresolved", Modifier.fillMaxWidth(), Semantic.Neutral)
-            MetricCard("DRIFT ALERTS", alerts.toString(), "Needs inspection", Modifier.fillMaxWidth(), Semantic.Drift)
+            MetricCard("DRIFT ALERTS", alerts.toString(), "Needs inspection", Modifier.fillMaxWidth(), if (alerts > 0) Semantic.Drift else Semantic.Neutral)
           } else {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
               MetricCard("DECISIONS", decisions.toString(), "Established & proposed", Modifier.weight(1f), Semantic.Confirmed)
@@ -731,7 +745,7 @@ private fun HomeScreen(
             }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
               MetricCard("OPEN QUESTIONS", questions.toString(), "Still unresolved", Modifier.weight(1f), Semantic.Neutral)
-              MetricCard("DRIFT ALERTS", alerts.toString(), "Needs inspection", Modifier.weight(1f), Semantic.Drift)
+              MetricCard("DRIFT ALERTS", alerts.toString(), "Needs inspection", Modifier.weight(1f), if (alerts > 0) Semantic.Drift else Semantic.Neutral)
             }
           }
         }
@@ -785,11 +799,26 @@ private fun HomeScreen(
   }
 }
 
+
+private fun humanTime(raw: String): String {
+  val instant = runCatching { Instant.parse(raw) }.getOrNull() ?: return raw.take(32)
+  val now = Instant.now()
+  val minutes = Duration.between(instant, now).toMinutes().coerceAtLeast(0)
+  val zone = ZoneId.systemDefault()
+  val clock = DateTimeFormatter.ofPattern("h:mm a").withZone(zone)
+  return when {
+    minutes < 1 -> "Just now"
+    minutes < 60 -> "${minutes}m ago"
+    instant.atZone(zone).toLocalDate() == now.atZone(zone).toLocalDate() -> "Today, ${clock.format(instant)}"
+    else -> DateTimeFormatter.ofPattern("MMM d · h:mm a").withZone(zone).format(instant)
+  }
+}
+
 private enum class Semantic { Confirmed, Pending, Constraint, Drift, Neutral }
 
 @Composable
 private fun MemoryScreen(state: UiState, onState: (UiState) -> Unit, onOpenNewItem: () -> Unit) {
-  val tabs = listOf("Decisions", "Constraints", "Rejected", "Questions")
+  val tabs = listOf("Decisions", "Constraints", "Rejected", "Open")
   val keys = listOf("decisions", "constraints", "rejected_options", "open_questions")
   val key = keys[state.memoryTab]
   val array = state.state.optJSONArray(key) ?: JSONArray()
@@ -864,14 +893,14 @@ private fun ReviewScreen(state: UiState, onReview: (RecordItem) -> Unit, onReloa
           Eyebrow("SUGGESTIONS · ${state.candidates.size}")
           Text("Proposed memory", style = MaterialTheme.typography.titleLarge)
         }
-        TextButton(onClick = onReload) { Text("Refresh") }
+
       }
     }
     if (state.candidates.isEmpty()) {
       item {
         EditorialCard {
-          Text("No pending suggestions loaded.", style = MaterialTheme.typography.titleMedium)
-          Text("Refresh to check for new suggestions. Confirmed decisions remain unchanged.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+          Text("You’re all caught up.", style = MaterialTheme.typography.titleMedium)
+          Text("Suggestions stay separate until you approve them.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
       }
     } else {
@@ -908,7 +937,7 @@ private fun ConnectionsScreen(state: UiState, onSignOut: () -> Unit) {
     }
     item {
       EditorialCard {
-        Eyebrow("AUDIT HISTORY")
+        Eyebrow("RECENT ACTIVITY")
         if (state.history.isEmpty()) Text("No recent workspace events.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         state.history.take(12).forEach { event ->
           Text(event.title, style = MaterialTheme.typography.titleMedium)
@@ -953,9 +982,9 @@ private fun MetricCard(label: String, value: String, detail: String, modifier: M
     Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp).heightIn(min = 104.dp).animateContentSize(spring())) {
       Eyebrow(label)
       Text(value, style = MaterialTheme.typography.headlineMedium, color = when (semantic) {
-        Semantic.Confirmed -> MaterialTheme.colorScheme.secondary
-        Semantic.Pending -> MaterialTheme.colorScheme.tertiary
-        Semantic.Drift -> MaterialTheme.colorScheme.error
+        Semantic.Confirmed -> Color(0xFF1E6B45)
+        Semantic.Pending -> Color(0xFF8A5300)
+        Semantic.Drift -> Color(0xFFB42318)
         else -> MaterialTheme.colorScheme.onSurface
       })
       Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -976,15 +1005,15 @@ private fun EditorialCard(content: @Composable ColumnScope.() -> Unit) {
 
 @Composable
 private fun Eyebrow(text: String) {
-  Text(text.uppercase(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+  Text(text.uppercase(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 @Composable
 private fun StatusPill(text: String, semantic: Semantic) {
   val color = when (semantic) {
-    Semantic.Confirmed -> MaterialTheme.colorScheme.secondary
-    Semantic.Pending -> MaterialTheme.colorScheme.tertiary
-    Semantic.Drift -> MaterialTheme.colorScheme.error
+    Semantic.Confirmed -> Color(0xFF1E6B45)
+    Semantic.Pending -> Color(0xFF8A5300)
+    Semantic.Drift -> Color(0xFFB42318)
     Semantic.Constraint -> MaterialTheme.colorScheme.primary
     Semantic.Neutral -> MaterialTheme.colorScheme.onSurfaceVariant
   }
