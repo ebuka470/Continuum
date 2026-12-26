@@ -23,6 +23,12 @@ export async function ingestRoutes(app: FastifyInstance) {
     if (!parsed.success) return reply.code(400).send({ error: 'validation_error', details: parsed.error.flatten() });
     const { client, user } = request.auth!;
     const input = parsed.data;
+    if (!config.GEMINI_API_KEY) {
+      return reply.code(503).send({
+        error: 'extraction_not_configured',
+        message: 'Conversation text was received, but automated extraction is unavailable. Configure GEMINI_API_KEY before importing.'
+      });
+    }
     const contentHash = createHash('sha256').update(input.content).digest('hex');
     const rawKey = request.headers['idempotency-key'];
     const idempotencyHash = typeof rawKey === 'string'
@@ -80,7 +86,11 @@ export async function ingestRoutes(app: FastifyInstance) {
         extraction_status: 'failed',
         extraction_error: error instanceof Error ? error.message.slice(0, 1000) : 'Unknown extraction error'
       }).eq('id', event.id);
-      return reply.code(502).send({ error: 'ingestion_processing_failed', ingestion_event_id: event.id });
+      return reply.code(502).send({
+        error: 'ingestion_processing_failed',
+        ingestion_event_id: event.id,
+        message: error instanceof Error ? error.message.slice(0, 500) : 'Conversation processing failed.'
+      });
     }
   });
 
