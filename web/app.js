@@ -47,7 +47,7 @@ function openRecordDetails(item, category) {
   ];
   for(const [label,value] of fields) if(value!==undefined && value!==null && String(value).trim()!=="") {
     const section=node("section","record-detail-field");
-    section.append(node("strong","",label),node("p","",label.endsWith("at") && Number.isFinite(Date.parse(value))?new Date(value).toLocaleString():String(value)));
+    section.append(node("strong","",label),node("p","",["Created","Last updated"].includes(label) && Number.isFinite(Date.parse(value))?new Date(value).toLocaleString():String(value)));
     panel.append(section);
   }
   const close=node("button","primary","Done");close.type="button";
