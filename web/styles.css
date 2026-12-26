@@ -605,3 +605,12 @@ button:active{transform:translateY(1px)}
 }
 @media(max-width:390px){.main{padding-inline:11px}.topbar h1{font-size:23px}.welcome-card{padding:16px}.stat-card{padding:12px 10px}.stat-card strong{font-size:24px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
+
+.flow-dialog{width:min(440px,calc(100vw - 32px));max-width:none;padding:0;border:1px solid var(--line);border-radius:22px;background:var(--surface);color:var(--ink);box-shadow:0 28px 90px rgba(0,0,0,.28)}
+.flow-dialog::backdrop{background:rgba(7,15,28,.62);backdrop-filter:blur(5px)}
+.flow-dialog-panel{padding:26px}
+.flow-dialog-panel h2{font-family:var(--font-ui);font-size:21px;letter-spacing:-.04em;margin:0 0 9px}
+.flow-dialog-panel .muted{font-size:13px;line-height:1.7;margin:0}
+.flow-dialog-actions{display:flex;justify-content:flex-end;gap:9px;margin-top:23px}
+.flow-dialog-actions button{min-width:100px}
+@media(max-width:480px){.flow-dialog-panel{padding:21px}.flow-dialog-actions{flex-direction:column-reverse}.flow-dialog-actions button{width:100%}}
