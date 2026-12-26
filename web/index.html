@@ -59,6 +59,12 @@
           <div class="stat-card"><span>Drift alerts</span><strong id="stat-drift">0</strong><small>Potential conflicts to review</small></div>
         </section>
 
+        <section id="workspace-map-panel" class="panel section-panel" aria-labelledby="workspace-map-title">
+          <div class="section-head"><div><p class="eyebrow">LIVE PROJECT STRUCTURE</p><h2 id="workspace-map-title">Context map</h2></div><button id="refresh-workspace-map" class="quiet" type="button">Refresh map ↻</button></div>
+          <div id="workspace-map" class="workspace-map" aria-live="polite"><p class="muted">Choose a workspace to see its live project records.</p></div>
+          <p class="map-footnote">Lines show records belonging to this workspace. Individual record relationships are shown only when the data model explicitly defines them.</p>
+        </section>
+
         <section id="attention-panel" class="panel attention-panel section-panel" aria-labelledby="attention-title">
           <div class="section-head"><div><p class="eyebrow">YOUR NEXT MOVES</p><h2 id="attention-title">Needs your attention</h2></div><span id="attention-count" class="attention-count">0 items</span></div>
           <div id="attention-list" class="attention-list" aria-live="polite"></div>
