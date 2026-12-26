@@ -52,7 +52,7 @@ Blue and teal share emphasis in a balanced way. Teal is the continuity signal an
 - Labels: 11–12px / 11–12sp.
 - Weights: 400, 500, 600 and 700.
 
-Web uses the official Inter distribution. Android typography sizes and family mapping are centralized in `ContinuumFlowTokens.kt`; the bundled Android Inter font resource remains a validation follow-up, so the current Android runtime uses its sans-serif fallback until that asset is added.
+Web uses the official Inter distribution. Android downloads the Inter variable font from a pinned upstream commit during Gradle `preBuild`, verifies the Git blob SHA-1 before packaging, and loads it through the centralized `FlowTypography` family. The font is packaged into the APK, so runtime rendering does not depend on a network connection.
 
 ## Spacing, shape and elevation
 - 4px base spacing scale: 4, 8, 12, 16, 20, 24, 32, 40px.
