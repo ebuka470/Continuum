@@ -41,6 +41,6 @@ AI assistant choices (ChatGPT, Claude, Gemini, or other assistants) are stored l
 - Background sync processes only captures the user explicitly approved; it does not discover new content while the app is closed.
 
 ## Build and QA
-Open the `android/` directory in Android Studio with JDK 17 and Android SDK 35 installed. Gradle sync, then build the app module.
+Open the `android/` directory in Android Studio with JDK 17 and Android SDK 35 installed. Gradle downloads the pinned Inter variable font during `preBuild`, verifies its upstream Git blob SHA-1, and packages it as an Android font resource; the first build therefore requires network access. Gradle sync, then build the app module.
 
 GitHub Actions assembles a debug APK and uploads it as an artifact when Android CI succeeds. This is a sideloadable test build, not a Play Store release. Complete physical-device, accessibility, share-intent, session-restoration, and background-sync QA before wider distribution.
