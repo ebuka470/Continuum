@@ -14,6 +14,13 @@ A native Kotlin + Jetpack Compose companion for maintaining structured project m
 - Native Android Sharesheet target for text intentionally shared from another app. Shared text is only prefilled for review.
 - Edge-to-edge layout, IME-aware forms, animated destination transitions, Material bottom sheets, semantic status pills, and confirmation haptics.
 
+## Connected accounts and approved sources
+- Google OAuth account linking with read-only Drive access, launched in the system browser.
+- GitHub OAuth account linking and optional GitHub App installation for explicitly selected private repositories.
+- Browse connected Drive files and GitHub repositories, approve individual sources, sync a source immediately, and pause or resume scheduled sync.
+- The server checks approved and enabled sources on its 15-minute schedule. New extracted suggestions remain pending for human review.
+- Provider account credentials remain server-side and encrypted; the Android app stores only its own Continuum refresh token in the Android Keystore-backed vault.
+
 ## Backend integration
 The Compose activity uses the existing authenticated Continuum API for:
 - Sign-up, sign-in, refresh-token restoration, and sign-out.
