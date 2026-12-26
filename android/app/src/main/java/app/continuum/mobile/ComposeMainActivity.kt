@@ -104,6 +104,7 @@ import java.time.Duration
 
 private val Context.continuumDataStore by preferencesDataStore(name = "continuum_settings")
 private val ONBOARDING_COMPLETE = booleanPreferencesKey("onboarding_complete")
+private val LocalCompactHeight = staticCompositionLocalOf { false }
 
 private val LightScheme = lightColorScheme(
   primary = FlowColors.blue, onPrimary = Color.White,
@@ -925,6 +926,8 @@ private fun MainWorkspaceScreen(
   onOpenNewItem: () -> Unit, onReview: (RecordItem) -> Unit
 ) {
   var menuExpanded by remember { mutableStateOf(false) }
+  var accountDialog by remember { mutableStateOf(false) }
+  var settingsDialog by remember { mutableStateOf(false) }
   LaunchedEffect(state.destination, state.selectedWorkspaceId) {
     when (state.destination) {
       Destination.CONNECT, Destination.MEMORY -> if (state.selectedWorkspaceId.isNotBlank()) onLoadConnections()
@@ -932,7 +935,10 @@ private fun MainWorkspaceScreen(
       else -> Unit
     }
   }
-  Column(Modifier.fillMaxSize().imePadding()) {
+  BoxWithConstraints(Modifier.fillMaxSize()) {
+    val compactHeight = maxHeight < 720.dp
+    CompositionLocalProvider(LocalCompactHeight provides compactHeight) {
+    Column(Modifier.fillMaxSize().imePadding()) {
     TopAppBar(
       title = {
         Column(Modifier.clickable(onClick = onOpenWorkspace)) {
@@ -949,10 +955,19 @@ private fun MainWorkspaceScreen(
         }
       },
       actions = {
+        val initials = state.fullName.trim().split(Regex("\\s+")).filter { it.isNotBlank() }.mapNotNull { it.firstOrNull()?.uppercaseChar() }.take(2).joinToString("")
+          .ifBlank { state.email.substringBefore("@").take(2).uppercase().ifBlank { "U" } }
         Box {
-          IconButton(onClick = { menuExpanded = true }) { Icon(Icons.Outlined.MoreHoriz, contentDescription = "More options") }
+          Surface(
+            modifier = Modifier.padding(end = 8.dp).size(40.dp).clip(CircleShape).clickable { menuExpanded = true },
+            shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+          ) { Box(contentAlignment = Alignment.Center) { Text(initials, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onPrimaryContainer, fontWeight = FontWeight.Bold) } }
           DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+            DropdownMenuItem(text = { Text("Account") }, onClick = { menuExpanded = false; accountDialog = true })
             DropdownMenuItem(text = { Text("Appearance") }, onClick = { menuExpanded = false; onToggleTheme() })
+            DropdownMenuItem(text = { Text("Settings") }, onClick = { menuExpanded = false; settingsDialog = true })
+            HorizontalDivider()
             DropdownMenuItem(text = { Text("Switch workspace") }, onClick = { menuExpanded = false; onOpenWorkspace() })
             DropdownMenuItem(text = { Text("Sign out") }, onClick = { menuExpanded = false; onSignOut() })
           }
@@ -982,7 +997,30 @@ private fun MainWorkspaceScreen(
       }
       PullRefreshIndicator(state.busy, refreshState, Modifier.align(Alignment.TopCenter))
     }
+    }
   }
+  if (accountDialog) AlertDialog(
+    onDismissRequest = { accountDialog = false },
+    title = { Text("Your account") },
+    text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+      Text(state.fullName.ifBlank { "Continuum account" }, style = MaterialTheme.typography.titleMedium)
+      Text(state.email.ifBlank { "Account email is unavailable." }, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    } },
+    confirmButton = { TextButton(onClick = { accountDialog = false }) { Text("Close") } }
+  )
+  if (settingsDialog) AlertDialog(
+    onDismissRequest = { settingsDialog = false },
+    title = { Text("Settings") },
+    text = { Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+      Text("Appearance", style = MaterialTheme.typography.titleSmall)
+      Text(if (state.dark) "Dark theme is active." else "Light theme is active.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      OutlinedButton(onClick = onToggleTheme, modifier = Modifier.fillMaxWidth()) { Text("Switch theme") }
+      HorizontalDivider()
+      Text("Privacy & capture", style = MaterialTheme.typography.titleSmall)
+      Text("Continuum only processes content you explicitly share or approve. It does not monitor other apps.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    } },
+    confirmButton = { TextButton(onClick = { settingsDialog = false }) { Text("Done") } }
+  )
 }
 
 @Composable
@@ -996,7 +1034,8 @@ private fun HomeScreen(
   val questions = state.state.optJSONArray("open_questions")?.length() ?: 0
   val alerts = state.state.optJSONArray("drift_alerts")?.length() ?: 0
   val pending = state.candidates.size
-  LazyColumn(contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+  val compact = LocalCompactHeight.current
+  LazyColumn(contentPadding = PaddingValues(horizontal = 20.dp, vertical = if (compact) 8.dp else 12.dp), verticalArrangement = Arrangement.spacedBy(if (compact) 9.dp else 14.dp)) {
     item {
       FlowPageHeader("PROJECT CONTINUITY  ·  STATE V${state.state.optJSONObject("workspace")?.optInt("state_version", 0) ?: 0}", "Keep the thread.", "A clear view of what is known, what needs attention, and what comes next.", "Workspace overview")
     }
@@ -1315,7 +1354,8 @@ private fun ConnectionsScreen(state: UiState, onSignOut: () -> Unit, onRefresh: 
       dismissButton = { TextButton(onClick = { sourceToRemove = null }) { Text("Keep source") } }
     )
   }
-  LazyColumn(contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+  val compact = LocalCompactHeight.current
+  LazyColumn(contentPadding = PaddingValues(if (compact) 14.dp else 20.dp), verticalArrangement = Arrangement.spacedBy(if (compact) 9.dp else 12.dp)) {
     item { FlowPageHeader("ACCOUNTS & SOURCES", "Connected with intention.", "Connect Google or GitHub, then approve only the files or repositories Continuum may read.", "Authorization and source approval are separate."); OutlinedButton(onClick = onRefresh, enabled = !state.busy, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Outlined.Refresh, null); Spacer(Modifier.width(8.dp)); Text("Refresh connections") } }
     item { FlowCard {
       Eyebrow("PROVIDER ACCOUNTS")
@@ -1389,8 +1429,9 @@ private fun ConnectionRow(title: String, state: String, detail: String, icon: an
 
 @Composable
 private fun MetricCard(label: String, value: String, detail: String, modifier: Modifier, semantic: Semantic, onClick: (() -> Unit)? = null) {
+  val compact = LocalCompactHeight.current
   Surface(modifier.then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier), shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surface, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
-    Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp).heightIn(min = 104.dp).animateContentSize(spring())) {
+    Column(Modifier.padding(horizontal = 16.dp, vertical = if (compact) 9.dp else 14.dp).heightIn(min = if (compact) 76.dp else 104.dp).animateContentSize(spring())) {
       Eyebrow(label)
       Text(value, style = MaterialTheme.typography.headlineMedium, color = when (semantic) {
         Semantic.Confirmed -> MaterialTheme.colorScheme.secondary
@@ -1405,12 +1446,13 @@ private fun MetricCard(label: String, value: String, detail: String, modifier: M
 
 @Composable
 private fun FlowPageHeader(kicker: String, title: String, description: String, footnote: String) {
-  Column(Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+  val compact = LocalCompactHeight.current
+  Column(Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 7.dp)) {
     Eyebrow(kicker)
-    Text(title, style = MaterialTheme.typography.displaySmall, color = MaterialTheme.colorScheme.onBackground)
-    Text(description, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text(title, style = if (compact) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.displaySmall, color = MaterialTheme.colorScheme.onBackground)
+    Text(description, style = if (compact) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
     Surface(color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = .55f), shape = RoundedCornerShape(10.dp)) {
-      Row(Modifier.padding(horizontal = 11.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+      Row(Modifier.padding(horizontal = 11.dp, vertical = if (compact) 6.dp else 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(6.dp).clip(CircleShape).background(MaterialTheme.colorScheme.secondary))
         Spacer(Modifier.width(8.dp))
         Text(footnote, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1421,6 +1463,7 @@ private fun FlowPageHeader(kicker: String, title: String, description: String, f
 
 @Composable
 private fun FlowCard(content: @Composable ColumnScope.() -> Unit) {
+  val compact = LocalCompactHeight.current
   Surface(
     shape = RoundedCornerShape(22.dp),
     color = MaterialTheme.colorScheme.surface,
@@ -1428,7 +1471,7 @@ private fun FlowCard(content: @Composable ColumnScope.() -> Unit) {
     shadowElevation = 1.dp,
     tonalElevation = 0.dp,
     modifier = Modifier.fillMaxWidth()
-  ) { Column(Modifier.padding(18.dp).animateContentSize(spring()), verticalArrangement = Arrangement.spacedBy(14.dp), content = content) }
+  ) { Column(Modifier.padding(if (compact) 14.dp else 18.dp).animateContentSize(spring()), verticalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 14.dp), content = content) }
 }
 
 @Composable
