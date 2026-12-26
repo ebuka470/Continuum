@@ -149,7 +149,7 @@ function renderAttention(decisions, questions, drift) {
   const count = $("attention-count");
   const items = [
     ...decisions.filter(item => item.status === "proposed").map(item => ({title:item.title,detail:"Decision proposal · awaiting your review",href:"#decisions",action:"Review decisions",tone:"proposal"})),
-    ...drift.map(item => ({title:item.category + " conflict",detail:item.description || "A possible conflict needs your judgement.",href:"#drift-list",action:"Review conflict",tone:"conflict"})),
+    ...drift.map(item => ({title:item.category + " conflict",detail:item.description || "A possible conflict needs your judgement.",href:"#drift",action:"Review conflict",tone:"conflict"})),
     ...questions.filter(item => item.status === "open").map(item => ({title:item.question,detail:"Open project question",href:"#project-state",action:"Review questions",tone:"question"}))
   ];
   count.textContent = items.length + (items.length === 1 ? " item" : " items");
