@@ -222,7 +222,6 @@ async function refreshWorkspace() {
   if (!workspaceId) return;
   const result = await api("/api/workspaces/" + encodeURIComponent(workspaceId) + "/state");
   const w = result.workspace;
-  $("page-title").textContent = w.name;
   $("workspace-name").textContent = w.name;
   $("workspace-goal").textContent = w.goal || w.description || "No project goal has been added yet.";
   $("state-version").textContent = "STATE V" + w.state_version;
