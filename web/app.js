@@ -278,6 +278,7 @@ async function refreshWorkspace() {
   $("stat-questions").textContent = (result.open_questions || []).filter(x => x.status === "open").length;
   $("stat-drift").textContent = (result.drift_alerts || []).length;
   renderDecisions(decisions);
+  renderMemoryFeed(result);
   renderWorkspaceMap(w, result);
   renderAttention(decisions, result.open_questions || [], result.drift_alerts || []);
   renderRecords("constraint-list", result.constraints, x => x.title, x => x.description);
@@ -367,6 +368,26 @@ function renderAttention(decisions, questions, drift) {
   if(items.length>5)target.append(node("p","attention-more",(items.length-5)+" more items are listed in their sections below."));
 }
 
+function renderMemoryFeed(state) {
+  const target=$("memory-feed-list");if(!target)return;target.replaceChildren();
+  const groups=[
+    ["decisions","Decision"],["constraints","Constraint"],["rejected_options","Rejected alternative"],
+    ["open_questions","Open question"],["implementation_state","Implementation"],["drift_alerts","Drift alert"]
+  ];
+  const records=sortRecent(groups.flatMap(([key,kind])=>(Array.isArray(state[key])?state[key]:[]).map(item=>({...item,_memoryKind:kind}))));
+  if(!records.length)return empty(target,"Your project memory will appear here as records are added.");
+  for(const item of records){
+    const row=node("article","memory-feed-item");
+    const copy=node("div","memory-feed-copy");
+    copy.append(node("span","memory-feed-kind",item._memoryKind),node("h3","",item.title||item.question||item.name||"Untitled record"));
+    const detail=item.description||item.context||item.reason||item.explanation||"No additional detail recorded.";
+    copy.append(node("p","",detail));
+    const meta=node("span","memory-feed-time",item.updated_at||item.created_at||item.changed_at?new Date(item.updated_at||item.created_at||item.changed_at).toLocaleString():"Date unavailable");
+    const status=node("span","pill",item.status||"recorded");
+    const open=node("button","quiet memory-feed-open","View details");open.type="button";open.addEventListener("click",()=>openRecordDetails(item,item._memoryKind));
+    row.append(copy,meta,status,open);target.append(row);
+  }
+}
 function renderRecords(id, items, title, description) {
   const target = $(id); target.replaceChildren();
   if (!items?.length) return empty(target, "Nothing recorded here yet.");
