@@ -496,8 +496,7 @@ async function loadConnections() {
   const configured = new Map((connectionResult.providers || []).map(item => [item.provider,item.configured]));
   const providerInfo = [
     {id:"google",title:"Google",detail:"Connect your Google identity. This initial integration requests basic profile information only.",scopes:"openid · email · profile"},
-    {id:"github",title:"GitHub",detail:"Connect your GitHub identity. This initial integration requests your public profile and email only.",scopes:"read:user · user:email"},
-    {id:"microsoft",title:"Microsoft",detail:"Connect your Microsoft identity. This initial integration requests basic profile information only.",scopes:"openid · profile · email · User.Read"}
+    {id:"github",title:"GitHub",detail:"Connect your GitHub identity. This initial integration requests your public profile and email only.",scopes:"read:user · user:email"}
   ];
   const providerHeading=node("div","connection-provider-heading");
   providerHeading.append(node("p","eyebrow","ACCOUNT CONNECTIONS"),node("h3","","Connect an app"));
