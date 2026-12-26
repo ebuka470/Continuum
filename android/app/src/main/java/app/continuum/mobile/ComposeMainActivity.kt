@@ -811,10 +811,13 @@ private fun OnboardingScreen(state: UiState, onState: (UiState) -> Unit) {
               Text("Decisions · Constraints · Open questions", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             1 -> {
-              Eyebrow("HUMAN-IN-THE-LOOP")
-              Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Outlined.CheckCircle, null, tint = MaterialTheme.colorScheme.primary); Spacer(Modifier.width(10.dp)); Text("Explicit capture only", style = MaterialTheme.typography.titleMedium) }
+              Eyebrow("SHARE WHEN YOU’RE READY")
+              Text("Your AI conversations, connected.", style = MaterialTheme.typography.titleMedium)
+              Text("When you want to save a conversation, tap Share in that AI app and choose Continuum. We’ll extract the important decisions, project details and context, then let you review before syncing.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
               HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-              Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Outlined.Shield, null, tint = MaterialTheme.colorScheme.primary); Spacer(Modifier.width(10.dp)); Text("No background screen or clipboard hooks", style = MaterialTheme.typography.titleMedium) }
+              Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Outlined.CheckCircle, null, tint = MaterialTheme.colorScheme.primary); Spacer(Modifier.width(10.dp)); Text("You choose what gets shared and saved", style = MaterialTheme.typography.titleMedium) }
+              HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+              Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Outlined.Shield, null, tint = MaterialTheme.colorScheme.primary); Spacer(Modifier.width(10.dp)); Text("No silent reading or app monitoring", style = MaterialTheme.typography.titleMedium) }
             }
             else -> { Eyebrow("HANDOFF DESTINATIONS"); Text("Choose the assistants you use.", style = MaterialTheme.typography.titleMedium); Text("Preferences only. No AI account is connected.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
           }
