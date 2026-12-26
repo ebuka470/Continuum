@@ -3,6 +3,8 @@
   <application
     android:allowBackup="false"
     android:label="Continuum"
+    android:icon="@drawable/ic_continuum_flow"
+    android:roundIcon="@drawable/ic_continuum_flow"
     android:theme="@android:style/Theme.Material.Light.NoActionBar"
     android:usesCleartextTraffic="false">
     <activity

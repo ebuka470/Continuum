@@ -1,12 +1,42 @@
+import java.net.URL
+import java.security.MessageDigest
+
 plugins {
   id("com.android.application")
   id("org.jetbrains.kotlin.android")
   id("org.jetbrains.kotlin.plugin.compose")
 }
 
+// Pin the upstream Inter font by commit and verify its Git blob SHA before packaging.
+// This keeps the licensed font reproducible without checking a generated binary into source.
+val interFontOutput = layout.buildDirectory.file("generated/flow-font/res/font/inter_variable.ttf")
+val downloadInterFont by tasks.registering {
+  outputs.file(interFontOutput)
+  doLast {
+    val output = interFontOutput.get().asFile
+    output.parentFile.mkdirs()
+    val fontBytes = URL(
+      "https://raw.githubusercontent.com/rsms/inter/353b61b9f4430d5f420d56605a6e7993e0941470/docs/font-files/InterVariable.ttf"
+    ).openConnection().apply {
+      connectTimeout = 15_000
+      readTimeout = 30_000
+    }.getInputStream().use { it.readBytes() }
+
+    val digest = MessageDigest.getInstance("SHA-1")
+    digest.update("blob ${fontBytes.size}\u0000".toByteArray(Charsets.UTF_8))
+    val gitBlobSha = digest.digest(fontBytes).joinToString("") { "%02x".format(it) }
+    check(gitBlobSha == "4ab79e0102bbe0ffa1ed879b13e52ac8c6487833") {
+      "Inter font checksum mismatch; refusing to package an unverified font."
+    }
+    output.writeBytes(fontBytes)
+  }
+}
+
 android {
   namespace = "app.continuum.mobile"
   compileSdk = 35
+
+  sourceSets["main"].res.srcDir(layout.buildDirectory.dir("generated/flow-font/res"))
 
   buildFeatures {
     compose = true
@@ -28,6 +58,10 @@ android {
     versionCode = 4
     versionName = "1.1.0"
   }
+}
+
+tasks.named("preBuild").configure {
+  dependsOn(downloadInterFont)
 }
 
 dependencies {

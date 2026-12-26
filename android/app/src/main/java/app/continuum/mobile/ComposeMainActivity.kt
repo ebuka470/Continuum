@@ -19,7 +19,14 @@ import androidx.compose.material.pullrefresh.PullRefreshIndicator
 import androidx.compose.material.pullrefresh.pullRefresh
 import androidx.compose.material.pullrefresh.rememberPullRefreshState
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -61,6 +68,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -96,26 +106,30 @@ private val Context.continuumDataStore by preferencesDataStore(name = "continuum
 private val ONBOARDING_COMPLETE = booleanPreferencesKey("onboarding_complete")
 
 private val LightScheme = lightColorScheme(
-  primary = Color(0xFF2B4C7E), onPrimary = Color.White,
-  primaryContainer = Color(0xFFE4ECF7), onPrimaryContainer = Color(0xFF1C3558),
-  secondary = Color(0xFF2B4C7E), onSecondary = Color.White,
-  tertiary = Color(0xFF8A5300), onTertiary = Color.White,
-  background = Color(0xFFF7F5F2), onBackground = Color(0xFF1C1B18),
-  surface = Color(0xFFFFFFFF), onSurface = Color(0xFF1C1B18),
-  surfaceVariant = Color(0xFFEFECE7), onSurfaceVariant = Color(0xFF656058),
-  outline = Color(0xFFE7E2DC), outlineVariant = Color(0xFFE7E2DC),
-  error = Color(0xFFB42318), onError = Color.White
+  primary = FlowColors.blue, onPrimary = Color.White,
+  primaryContainer = Color(0xFFE8EDFF), onPrimaryContainer = Color(0xFF182B72),
+  secondary = FlowColors.teal, onSecondary = Color(0xFF062B2A),
+  secondaryContainer = Color(0xFFDDF7F3), onSecondaryContainer = Color(0xFF123F3C),
+  tertiary = FlowColors.warning, onTertiary = Color.White,
+  tertiaryContainer = FlowColors.warningContainer, onTertiaryContainer = Color(0xFF49310A),
+  background = FlowColors.lightCanvas, onBackground = FlowColors.lightText,
+  surface = FlowColors.lightSurface, onSurface = FlowColors.lightText,
+  surfaceVariant = FlowColors.lightSurfaceSoft, onSurfaceVariant = FlowColors.lightTextSecondary,
+  outline = FlowColors.lightBorderStrong, outlineVariant = FlowColors.lightBorder,
+  error = FlowColors.error, onError = Color.White
 )
 private val DarkScheme = darkColorScheme(
-  primary = Color(0xFF9BB8E2), onPrimary = Color(0xFF10233E),
-  primaryContainer = Color(0xFF263D5D), onPrimaryContainer = Color(0xFFDCE8F8),
-  secondary = Color(0xFF9BB8E2), onSecondary = Color(0xFF10233E),
-  tertiary = Color(0xFFE4B96F), onTertiary = Color(0xFF352400),
-  background = Color(0xFF171B22), onBackground = Color(0xFFF0EEE9),
-  surface = Color(0xFF202630), onSurface = Color(0xFFF0EEE9),
-  surfaceVariant = Color(0xFF303946), onSurfaceVariant = Color(0xFFC3CAD4),
-  outline = Color(0xFF485464), outlineVariant = Color(0xFF3A4655),
-  error = Color(0xFFFFB4AB), onError = Color(0xFF690005)
+  primary = Color(0xFF9BACFF), onPrimary = Color(0xFF101A32),
+  primaryContainer = Color(0xFF293A70), onPrimaryContainer = Color(0xFFE8EDFF),
+  secondary = Color(0xFF48D4C4), onSecondary = Color(0xFF062B2A),
+  secondaryContainer = Color(0xFF173F43), onSecondaryContainer = Color(0xFFDDF7F3),
+  tertiary = Color(0xFFF0BD62), onTertiary = Color(0xFF49391F),
+  tertiaryContainer = Color(0xFF49391F), onTertiaryContainer = Color(0xFFFFE6B5),
+  background = Color(0xFF111B2E), onBackground = FlowColors.darkText,
+  surface = FlowColors.lightText, onSurface = FlowColors.darkText,
+  surfaceVariant = FlowColors.darkSurfaceSoft, onSurfaceVariant = FlowColors.darkTextSecondary,
+  outline = FlowColors.darkBorderStrong, outlineVariant = FlowColors.darkBorder,
+  error = FlowColors.errorDark, onError = Color(0xFF4A292F)
 )
 
 private enum class Destination(val label: String) {
@@ -572,16 +586,41 @@ private class ContinuumApi {
   }
 }
 
+
+@Composable
+private fun ContinuumBrandLockup(modifier: Modifier = Modifier) {
+  Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    ContinuumMark()
+    Text("Continuum", style = MaterialTheme.typography.titleLarge.copy(fontFamily = FlowTypography.family, fontWeight = FontWeight.Bold, letterSpacing = (-0.45).sp))
+  }
+}
+
+@Composable
+private fun ContinuumMark() {
+  Box(
+    Modifier.size(40.dp).clip(RoundedCornerShape(12.dp))
+      .background(Brush.linearGradient(listOf(FlowColors.blue, FlowColors.teal))),
+    contentAlignment = Alignment.Center
+  ) {
+    Canvas(Modifier.size(27.dp)) {
+      drawArc(Color.White, 48f, 264f, false, style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round))
+      drawLine(Color.White, androidx.compose.ui.geometry.Offset(size.width * .69f, size.height * .23f), androidx.compose.ui.geometry.Offset(size.width * .48f, size.height * .23f), strokeWidth = 3.dp.toPx(), cap = StrokeCap.Round)
+      drawLine(Color.White, androidx.compose.ui.geometry.Offset(size.width * .69f, size.height * .23f), androidx.compose.ui.geometry.Offset(size.width * .69f, size.height * .44f), strokeWidth = 3.dp.toPx(), cap = StrokeCap.Round)
+      drawCircle(FlowColors.teal, radius = 2.2.dp.toPx(), center = androidx.compose.ui.geometry.Offset(size.width * .72f, size.height * .76f))
+    }
+  }
+}
+
 @Composable
 private fun ContinuumTheme(dark: Boolean, content: @Composable () -> Unit) {
   val typography = Typography(
-    displaySmall = MaterialTheme.typography.displaySmall.copy(fontFamily = FontFamily.Default, fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.5).sp),
-    headlineMedium = MaterialTheme.typography.headlineMedium.copy(fontSize = 25.sp, lineHeight = 31.sp, fontWeight = FontWeight.SemiBold),
-    titleLarge = MaterialTheme.typography.titleLarge.copy(fontSize = 19.sp, fontWeight = FontWeight.SemiBold),
-    titleMedium = MaterialTheme.typography.titleMedium.copy(fontSize = 16.sp, fontWeight = FontWeight.SemiBold),
-    bodyLarge = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp, lineHeight = 23.sp),
-    bodyMedium = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp, lineHeight = 20.sp),
-    labelSmall = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, letterSpacing = 0.8.sp, fontWeight = FontWeight.Medium)
+    displaySmall = MaterialTheme.typography.displaySmall.copy(fontFamily = FlowTypography.family, fontSize = FlowTypography.displaySize, lineHeight = FlowTypography.displayLineHeight, fontWeight = FontWeight.Bold, letterSpacing = (-0.7).sp),
+    headlineMedium = MaterialTheme.typography.headlineMedium.copy(fontFamily = FlowTypography.family, fontSize = FlowTypography.pageTitleSize, lineHeight = FlowTypography.pageTitleLineHeight, fontWeight = FontWeight.Bold, letterSpacing = (-0.45).sp),
+    titleLarge = MaterialTheme.typography.titleLarge.copy(fontFamily = FlowTypography.family, fontSize = FlowTypography.sectionSize, lineHeight = FlowTypography.sectionLineHeight, fontWeight = FontWeight.Bold),
+    titleMedium = MaterialTheme.typography.titleMedium.copy(fontFamily = FlowTypography.family, fontSize = FlowTypography.cardTitleSize, fontWeight = FontWeight.SemiBold),
+    bodyLarge = MaterialTheme.typography.bodyLarge.copy(fontFamily = FlowTypography.family, fontSize = FlowTypography.bodySize, lineHeight = FlowTypography.bodyLineHeight),
+    bodyMedium = MaterialTheme.typography.bodyMedium.copy(fontFamily = FlowTypography.family, fontSize = FlowTypography.supportingSize, lineHeight = FlowTypography.supportingLineHeight),
+    labelSmall = MaterialTheme.typography.labelSmall.copy(fontFamily = FlowTypography.family, fontSize = FlowTypography.labelSize, letterSpacing = 0.35.sp, fontWeight = FontWeight.Medium)
   )
   MaterialTheme(colorScheme = if (dark) DarkScheme else LightScheme, typography = typography, content = content)
 }
@@ -623,7 +662,7 @@ private fun ContinuumRoot(
           supportingContent = { Text(if (workspace.id == state.selectedWorkspaceId) "Current workspace" else "Open workspace") },
           leadingContent = { Icon(Icons.Outlined.AccountTree, null, tint = MaterialTheme.colorScheme.primary) },
           trailingContent = { if (workspace.id == state.selectedWorkspaceId) Icon(Icons.Outlined.CheckCircle, null, tint = MaterialTheme.colorScheme.secondary) },
-          modifier = Modifier.clip(RoundedCornerShape(16.dp)).clickable {
+          modifier = Modifier.clip(RoundedCornerShape(FlowDimensions.radiusMedium)).clickable {
             onState(state.copy(workspaceSheet = false, selectedWorkspaceId = workspace.id, selectedWorkspaceName = workspace.name))
             onRefresh()
           }
@@ -693,7 +732,15 @@ private fun ContinuumRoot(
       }
     }
   ) { padding ->
-    AnimatedContent(targetState = state.stage, label = "entry-stage", modifier = Modifier.padding(padding)) { stage ->
+    AnimatedContent(
+      targetState = state.stage,
+      label = "entry-stage",
+      modifier = Modifier.padding(padding),
+      transitionSpec = {
+        (fadeIn(tween(420)) + slideInVertically(tween(520)) { it / 18 }) togetherWith
+          (fadeOut(tween(180)) + slideOutVertically(tween(180)) { -it / 24 })
+      }
+    ) { stage ->
       when (stage) {
         EntryStage.ONBOARDING -> OnboardingScreen(state, onState)
         EntryStage.AUTH -> AuthScreen(state, onState, onSignIn, onSignUp, onRecoverPassword)
@@ -725,7 +772,7 @@ private fun OnboardingScreen(state: UiState, onState: (UiState) -> Unit) {
   )
   Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(horizontal = 24.dp).padding(top = 34.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-      Text("continuum", style = MaterialTheme.typography.headlineMedium.copy(fontFamily = FontFamily.Serif), modifier = Modifier.weight(1f))
+      ContinuumBrandLockup(Modifier.weight(1f))
       Text("PRIVATE BY DESIGN", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -739,7 +786,7 @@ private fun OnboardingScreen(state: UiState, onState: (UiState) -> Unit) {
         Eyebrow("CONTINUITY  ·  0${page + 1} / 03")
         Text(pages[page].first, style = MaterialTheme.typography.displaySmall)
         Text(pages[page].second, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        EditorialCard {
+        FlowCard {
           when (page) {
             0 -> {
               Eyebrow("ONE CONTINUOUS WORKSPACE")
@@ -799,7 +846,7 @@ private fun AuthScreen(state: UiState, onState: (UiState) -> Unit, onSignIn: sus
   val scope = rememberCoroutineScope()
   var passwordVisible by remember { mutableStateOf(false) }
   Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-    Text("continuum", style = MaterialTheme.typography.headlineMedium.copy(fontFamily = FontFamily.Serif))
+    ContinuumBrandLockup()
     Eyebrow("YOUR PROJECT MEMORY")
     AnimatedContent(targetState = state.authMode, label = "auth-mode") { mode -> Text(if (mode == "signup") "Create your account." else "Welcome back.", style = MaterialTheme.typography.displaySmall) }
     Text("One place for the context that should travel with your work.", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -864,7 +911,7 @@ private fun MainWorkspaceScreen(
           val version = workspace?.optInt("state_version", 0) ?: 0
           val updatedAt = workspace?.optString("updated_at").orEmpty()
           val syncLabel = if (state.busy) "Syncing…" else if (updatedAt.isNotBlank()) "Synced ${humanTime(updatedAt)}" else "Synced"
-          Row(verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(6.dp).clip(CircleShape).background(if (state.busy) MaterialTheme.colorScheme.tertiary else Color(0xFF1E6B45))); Spacer(Modifier.width(5.dp)); Text("State v$version · $syncLabel", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+          Row(verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(6.dp).clip(CircleShape).background(if (state.busy) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.secondary)); Spacer(Modifier.width(5.dp)); Text("State v$version · $syncLabel", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
       },
       actions = {
@@ -922,7 +969,7 @@ private fun HomeScreen(
       Text("A clear view of what is known, what needs attention, and what comes next.", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
     item {
-      EditorialCard {
+      FlowCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
           Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Eyebrow("CONTEXT HANDOFF")
@@ -965,7 +1012,7 @@ private fun HomeScreen(
       }
     }
     item {
-      if (alerts > 0 || pending > 0) EditorialCard {
+      if (alerts > 0 || pending > 0) FlowCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
           Column(Modifier.weight(1f)) {
             Eyebrow("NEEDS YOUR ATTENTION")
@@ -977,14 +1024,14 @@ private fun HomeScreen(
         OutlinedButton(onClick = onLoadCandidates, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Outlined.FactCheck, null); Spacer(Modifier.width(8.dp)); Text("Review project state") }
       } else {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceVariant).padding(14.dp)) {
-          Icon(Icons.Outlined.CheckCircle, null, tint = Color(0xFF1E6B45))
+          Icon(Icons.Outlined.CheckCircle, null, tint = MaterialTheme.colorScheme.secondary)
           Spacer(Modifier.width(10.dp))
           Text("All caught up · No conflicts detected", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
         }
       }
     }
     item {
-      EditorialCard {
+      FlowCard {
         Eyebrow("CONTEXT PACK BUILDER")
         Text("Pick up where you left off.", style = MaterialTheme.typography.titleLarge)
         Text("Build a focused brief from the current workspace state.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1007,7 +1054,7 @@ private fun HomeScreen(
       }
     }
     item {
-      EditorialCard {
+      FlowCard {
         Eyebrow("CAPTURE WITH CONSENT")
         Text("Bring in one useful piece of context.", style = MaterialTheme.typography.titleLarge)
         OutlinedTextField(state.captureText, { onState(state.copy(captureText = it)) }, label = { Text("Paste or review shared text") }, minLines = 4, modifier = Modifier.fillMaxWidth())
@@ -1065,7 +1112,7 @@ private fun MemoryScreen(state: UiState, onState: (UiState) -> Unit, onOpenNewIt
       }
     } else LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp)) {
     if (state.memoryTab == 0 && state.history.isNotEmpty()) item {
-      EditorialCard {
+      FlowCard {
         Eyebrow("DECISION HISTORY")
         state.history.take(12).forEach { event ->
           Text(event.title, style = MaterialTheme.typography.titleMedium)
@@ -1076,7 +1123,7 @@ private fun MemoryScreen(state: UiState, onState: (UiState) -> Unit, onOpenNewIt
       }
     }
       items(records) { record ->
-        EditorialCard {
+        FlowCard {
           Row(verticalAlignment = Alignment.CenterVertically) {
             Text(record.title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
             if (record.status.isNotBlank()) StatusPill(record.status.uppercase(), when (record.status.lowercase()) {
@@ -1114,11 +1161,11 @@ private fun ReviewScreen(state: UiState, onReview: (RecordItem) -> Unit, onReloa
       title = { Text("Compare the two records") },
       text = {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-          Text("CONFIRMED", style = MaterialTheme.typography.labelSmall, color = Color(0xFF1E6B45))
+          Text("CONFIRMED", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
           Text(decision?.optString("title").orEmpty().ifBlank { "Confirmed decision" }, fontWeight = FontWeight.SemiBold)
           Text(decision?.optString("description").orEmpty().ifBlank { "The existing decision details are not available in this view." }, style = MaterialTheme.typography.bodySmall)
           HorizontalDivider()
-          Text("PROPOSED", style = MaterialTheme.typography.labelSmall, color = Color(0xFF8A5300))
+          Text("PROPOSED", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiary)
           Text(candidate?.title ?: "Proposed candidate", fontWeight = FontWeight.SemiBold)
           Text(candidate?.detail ?: alert.optString("explanation"), style = MaterialTheme.typography.bodySmall)
           Text("Approving this alert records your review choice; it does not silently rewrite the confirmed decision.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1145,7 +1192,7 @@ private fun ReviewScreen(state: UiState, onReview: (RecordItem) -> Unit, onReloa
         Eyebrow("POSSIBLE CONFLICTS · ${alerts.length()}")
       }
       items((0 until alerts.length()).mapNotNull { alerts.optJSONObject(it) }) { alert ->
-        EditorialCard {
+        FlowCard {
           StatusPill(if (alert.optString("severity") == "high") "HIGH PRIORITY" else "CHECK CONSISTENCY", Semantic.Drift)
           Text(alert.optString("title", "Possible conflict"), style = MaterialTheme.typography.titleLarge)
           Text(alert.optString("explanation"), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1175,7 +1222,7 @@ private fun ReviewScreen(state: UiState, onReview: (RecordItem) -> Unit, onReloa
       }
     } else if (selectedQueue == 0) {
       items(state.candidates) { candidate ->
-        EditorialCard {
+        FlowCard {
           StatusPill("PENDING REVIEW", Semantic.Pending)
           Text(candidate.title, style = MaterialTheme.typography.titleLarge)
           Text(candidate.detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1193,7 +1240,7 @@ private fun ReviewScreen(state: UiState, onReview: (RecordItem) -> Unit, onReloa
 private fun ConnectionsScreen(state: UiState, onSignOut: () -> Unit, onRefresh: () -> Unit, onConnectProvider: (String) -> Unit, onLoadCatalog: (String) -> Unit, onApproveSource: (SourceChoice) -> Unit, onToggleSource: (String, Boolean) -> Unit, onRemoveSource: (String) -> Unit, onInstallGithubApp: () -> Unit) {
   LazyColumn(contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
     item { Eyebrow("ACCOUNTS & SOURCES"); Text("Connected with intention.", style = MaterialTheme.typography.headlineMedium); Text("Connect Google or GitHub, then approve only the files or repositories Continuum may read.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant); OutlinedButton(onClick = onRefresh, enabled = !state.busy, modifier = Modifier.fillMaxWidth()) { Text("Refresh connections") } }
-    item { EditorialCard {
+    item { FlowCard {
       Eyebrow("PROVIDER ACCOUNTS")
       listOf("google" to "Google", "github" to "GitHub").forEach { (key, label) ->
         val connected = state.providerConnections.firstOrNull { it.id == key }
@@ -1202,11 +1249,11 @@ private fun ConnectionsScreen(state: UiState, onSignOut: () -> Unit, onRefresh: 
       }
       Text("Authorization does not automatically import content. You choose each source below.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     } }
-    item { EditorialCard { Eyebrow("GITHUB PRIVATE REPOSITORIES"); Text("Install the Continuum GitHub App", style = MaterialTheme.typography.titleMedium); Text("The GitHub App separately grants repository access, limited to repositories you select during installation.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant); OutlinedButton(onClick = onInstallGithubApp, enabled = !state.busy && state.providerConnections.any { it.id == "github" }, modifier = Modifier.fillMaxWidth()) { Text("Install / manage GitHub App") } } }
-    item { EditorialCard { Eyebrow("CHOOSE WHAT CONTINUUM CAN READ"); Text("Google Drive", style = MaterialTheme.typography.titleMedium); Text("Browse Drive files after connecting Google. Only selected supported text files and Google Docs are synced.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant); OutlinedButton(onClick = { onLoadCatalog("google") }, enabled = !state.busy && state.providerConnections.any { it.id == "google" }, modifier = Modifier.fillMaxWidth()) { Text("Browse Google Drive") }; HorizontalDivider(); Text("GitHub repositories", style = MaterialTheme.typography.titleMedium); Text("Browse repositories available to your account or GitHub App installation.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant); OutlinedButton(onClick = { onLoadCatalog("github") }, enabled = !state.busy && state.providerConnections.any { it.id == "github" }, modifier = Modifier.fillMaxWidth()) { Text("Browse GitHub repositories") } } }
-    if (state.sourceCatalog.isNotEmpty()) item { EditorialCard { Eyebrow("AVAILABLE ${state.catalogProvider.uppercase()} SOURCES"); state.sourceCatalog.forEach { source -> Row(verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text(source.name, style = MaterialTheme.typography.titleSmall); Text(source.id, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis) }; Button(onClick = { onApproveSource(source) }, enabled = !state.busy) { Text("Approve & sync") } }; HorizontalDivider() } } }
-    item { EditorialCard { Eyebrow("APPROVED SOURCES"); if (state.approvedSources.isEmpty()) Text("No sources approved yet.", color = MaterialTheme.colorScheme.onSurfaceVariant); state.approvedSources.forEach { source -> Text(source.title, style = MaterialTheme.typography.titleMedium); Text(source.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant); Text(source.metadata, style = MaterialTheme.typography.labelSmall); Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { OutlinedButton(onClick = { onToggleSource(source.id, source.status != "ACTIVE") }, enabled = !state.busy, modifier = Modifier.weight(1f)) { Text(if (source.status == "ACTIVE") "Pause" else "Resume") }; TextButton(onClick = { onRemoveSource(source.id) }, enabled = !state.busy) { Text("Remove") } }; HorizontalDivider() } } }
-    item { EditorialCard { Eyebrow("YOUR DEVICES"); if (state.devices.isEmpty()) Text("No registered devices found.", color = MaterialTheme.colorScheme.onSurfaceVariant); state.devices.forEach { device -> Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Outlined.Devices, null, tint = MaterialTheme.colorScheme.primary); Spacer(Modifier.width(12.dp)); Column { Text(device.title, style = MaterialTheme.typography.titleMedium); Text(device.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } }; HorizontalDivider() } } }
+    item { FlowCard { Eyebrow("GITHUB PRIVATE REPOSITORIES"); Text("Install the Continuum GitHub App", style = MaterialTheme.typography.titleMedium); Text("The GitHub App separately grants repository access, limited to repositories you select during installation.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant); OutlinedButton(onClick = onInstallGithubApp, enabled = !state.busy && state.providerConnections.any { it.id == "github" }, modifier = Modifier.fillMaxWidth()) { Text("Install / manage GitHub App") } } }
+    item { FlowCard { Eyebrow("CHOOSE WHAT CONTINUUM CAN READ"); Text("Google Drive", style = MaterialTheme.typography.titleMedium); Text("Browse Drive files after connecting Google. Only selected supported text files and Google Docs are synced.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant); OutlinedButton(onClick = { onLoadCatalog("google") }, enabled = !state.busy && state.providerConnections.any { it.id == "google" }, modifier = Modifier.fillMaxWidth()) { Text("Browse Google Drive") }; HorizontalDivider(); Text("GitHub repositories", style = MaterialTheme.typography.titleMedium); Text("Browse repositories available to your account or GitHub App installation.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant); OutlinedButton(onClick = { onLoadCatalog("github") }, enabled = !state.busy && state.providerConnections.any { it.id == "github" }, modifier = Modifier.fillMaxWidth()) { Text("Browse GitHub repositories") } } }
+    if (state.sourceCatalog.isNotEmpty()) item { FlowCard { Eyebrow("AVAILABLE ${state.catalogProvider.uppercase()} SOURCES"); state.sourceCatalog.forEach { source -> Row(verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text(source.name, style = MaterialTheme.typography.titleSmall); Text(source.id, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis) }; Button(onClick = { onApproveSource(source) }, enabled = !state.busy) { Text("Approve & sync") } }; HorizontalDivider() } } }
+    item { FlowCard { Eyebrow("APPROVED SOURCES"); if (state.approvedSources.isEmpty()) Text("No sources approved yet.", color = MaterialTheme.colorScheme.onSurfaceVariant); state.approvedSources.forEach { source -> Text(source.title, style = MaterialTheme.typography.titleMedium); Text(source.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant); Text(source.metadata, style = MaterialTheme.typography.labelSmall); Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { OutlinedButton(onClick = { onToggleSource(source.id, source.status != "ACTIVE") }, enabled = !state.busy, modifier = Modifier.weight(1f)) { Text(if (source.status == "ACTIVE") "Pause" else "Resume") }; TextButton(onClick = { onRemoveSource(source.id) }, enabled = !state.busy) { Text("Remove") } }; HorizontalDivider() } } }
+    item { FlowCard { Eyebrow("YOUR DEVICES"); if (state.devices.isEmpty()) Text("No registered devices found.", color = MaterialTheme.colorScheme.onSurfaceVariant); state.devices.forEach { device -> Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Outlined.Devices, null, tint = MaterialTheme.colorScheme.primary); Spacer(Modifier.width(12.dp)); Column { Text(device.title, style = MaterialTheme.typography.titleMedium); Text(device.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } }; HorizontalDivider() } } }
     item { ConnectionRow("Android Share", "AVAILABLE", "Share selected text to Continuum. Review it before approving.", Icons.AutoMirrored.Outlined.Send) }
     item { ConnectionRow("Background sync", "APPROVED SOURCES ONLY", "Only sources you approved can be synced. Pause or remove each source at any time.", Icons.Outlined.Shield) }
     item { ConnectionRow("Privacy boundary", "NO PASSIVE MONITORING", "No keyboard, screen, notification or clipboard monitoring. No background conversation scraping.", Icons.Outlined.Lock) }
@@ -1215,7 +1262,7 @@ private fun ConnectionsScreen(state: UiState, onSignOut: () -> Unit, onRefresh: 
 }
 @Composable
 private fun ConnectionRow(title: String, state: String, detail: String, icon: androidx.compose.ui.graphics.vector.ImageVector) {
-  EditorialCard {
+  FlowCard {
     Row(verticalAlignment = Alignment.CenterVertically) {
       Icon(icon, null, tint = MaterialTheme.colorScheme.primary)
       Spacer(Modifier.width(12.dp))
@@ -1230,13 +1277,13 @@ private fun ConnectionRow(title: String, state: String, detail: String, icon: an
 
 @Composable
 private fun MetricCard(label: String, value: String, detail: String, modifier: Modifier, semantic: Semantic, onClick: (() -> Unit)? = null) {
-  Surface(modifier.then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier), shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surface, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+  Surface(modifier.then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier), shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surface, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
     Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp).heightIn(min = 104.dp).animateContentSize(spring())) {
       Eyebrow(label)
       Text(value, style = MaterialTheme.typography.headlineMedium, color = when (semantic) {
-        Semantic.Confirmed -> Color(0xFF1E6B45)
-        Semantic.Pending -> Color(0xFF8A5300)
-        Semantic.Drift -> Color(0xFFB42318)
+        Semantic.Confirmed -> MaterialTheme.colorScheme.secondary
+        Semantic.Pending -> MaterialTheme.colorScheme.tertiary
+        Semantic.Drift -> MaterialTheme.colorScheme.error
         else -> MaterialTheme.colorScheme.onSurface
       })
       Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -1245,14 +1292,14 @@ private fun MetricCard(label: String, value: String, detail: String, modifier: M
 }
 
 @Composable
-private fun EditorialCard(content: @Composable ColumnScope.() -> Unit) {
+private fun FlowCard(content: @Composable ColumnScope.() -> Unit) {
   Surface(
-    shape = RoundedCornerShape(20.dp),
+    shape = RoundedCornerShape(FlowDimensions.radiusLarge),
     color = MaterialTheme.colorScheme.surface,
     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     tonalElevation = 0.dp,
     modifier = Modifier.fillMaxWidth()
-  ) { Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp), content = content) }
+  ) { Column(Modifier.padding(FlowDimensions.cardPadding), verticalArrangement = Arrangement.spacedBy(FlowDimensions.cardGap), content = content) }
 }
 
 @Composable
@@ -1263,20 +1310,20 @@ private fun Eyebrow(text: String) {
 @Composable
 private fun StatusPill(text: String, semantic: Semantic) {
   val color = when (semantic) {
-    Semantic.Confirmed -> Color(0xFF1E6B45)
-    Semantic.Pending -> Color(0xFF8A5300)
-    Semantic.Drift -> Color(0xFFB42318)
+    Semantic.Confirmed -> MaterialTheme.colorScheme.secondary
+    Semantic.Pending -> MaterialTheme.colorScheme.tertiary
+    Semantic.Drift -> MaterialTheme.colorScheme.error
     Semantic.Constraint -> MaterialTheme.colorScheme.primary
     Semantic.Neutral -> MaterialTheme.colorScheme.onSurfaceVariant
   }
   val container = when (semantic) {
-    Semantic.Confirmed -> Color(0xFFE6F3EC)
-    Semantic.Pending -> Color(0xFFFDF2E1)
-    Semantic.Drift -> Color(0xFFFEE4E2)
-    Semantic.Constraint -> Color(0xFFE4ECF7)
-    Semantic.Neutral -> Color(0xFFEFECE7)
+    Semantic.Confirmed -> MaterialTheme.colorScheme.secondaryContainer
+    Semantic.Pending -> MaterialTheme.colorScheme.tertiaryContainer
+    Semantic.Drift -> MaterialTheme.colorScheme.errorContainer
+    Semantic.Constraint -> MaterialTheme.colorScheme.primaryContainer
+    Semantic.Neutral -> MaterialTheme.colorScheme.surfaceVariant
   }
-  Surface(shape = CircleShape, color = container, border = BorderStroke(1.dp, if (semantic == Semantic.Drift) Color(0xFFFECDCA) else container)) {
+  Surface(shape = CircleShape, color = container, border = BorderStroke(1.dp, if (semantic == Semantic.Drift) MaterialTheme.colorScheme.errorContainer else container)) {
     Text(text, Modifier.padding(horizontal = 10.dp, vertical = 5.dp), style = MaterialTheme.typography.labelSmall, color = color)
   }
 }

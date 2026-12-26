@@ -1,12 +1,12 @@
 {
   "name": "Continuum — Project continuity",
   "short_name": "Continuum",
-  "description": "Keep project context, decisions and work aligned across AI assistants.",
+  "description": "A shared, user-approved context layer for projects across AI assistants.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#f4f1eb",
-  "theme_color": "#f4f1eb",
+  "background_color": "#F4F7FB",
+  "theme_color": "#111B2E",
   "icons": [
     {
       "src": "/icon.svg",

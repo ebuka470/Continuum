@@ -1,9 +1,9 @@
-# Continuum Android companion (1.0.0)
+# Continuum Android companion (1.1.0)
 
 A native Kotlin + Jetpack Compose companion for maintaining structured project memory across AI assistants. Continuum is not a chat wrapper: it preserves decisions, constraints, rejected alternatives, open questions, and implementation context.
 
 ## Native experience
-- Material 3 Jetpack Compose UI with warm editorial light mode and obsidian/sage dark mode.
+- Material 3 Jetpack Compose UI aligned to the Continuum Flow design system, with dedicated midnight-based light and dark themes, bundled Inter variable font (SIL Open Font License 1.1), connected brand symbol, balanced surfaces and expressive reduced-motion-aware transitions.
 - Three-step first-run onboarding, local AI destination preferences, account creation/sign-in, and first-workspace creation.
 - Four-destination bottom navigation: Home, Memory, Review, and Connect.
 - Workspace switcher, live 2×2 project-state summary, and editable task-specific context-pack preview.
@@ -41,6 +41,6 @@ AI assistant choices (ChatGPT, Claude, Gemini, or other assistants) are stored l
 - Background sync processes only captures the user explicitly approved; it does not discover new content while the app is closed.
 
 ## Build and QA
-Open the `android/` directory in Android Studio with JDK 17 and Android SDK 35 installed. Gradle sync, then build the app module.
+Open the `android/` directory in Android Studio with JDK 17 and Android SDK 35 installed. Gradle downloads the pinned Inter variable font during `preBuild`, verifies its upstream Git blob SHA-1, and packages it as an Android font resource; the first build therefore requires network access. Gradle sync, then build the app module.
 
 GitHub Actions assembles a debug APK and uploads it as an artifact when Android CI succeeds. This is a sideloadable test build, not a Play Store release. Complete physical-device, accessibility, share-intent, session-restoration, and background-sync QA before wider distribution.

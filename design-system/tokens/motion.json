@@ -1,0 +1,16 @@
+{
+  "duration": {
+    "quick": "160ms",
+    "standard": "240ms",
+    "expressive": "520ms"
+  },
+  "easing": {
+    "standard": "cubic-bezier(.2,.8,.2,1)"
+  },
+  "principles": [
+    "Motion communicates continuity and state transitions",
+    "Never imply an operation succeeded before the backend confirms it",
+    "Respect reduced-motion and Android animator settings"
+  ],
+  "reducedMotion": "Disable non-essential animation"
+}
