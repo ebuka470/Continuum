@@ -10,7 +10,7 @@ const schema = z.object({
   SUPABASE_URL: z.string().url(),
   SUPABASE_PUBLISHABLE_KEY: z.string().min(1),
   GEMINI_API_KEY: z.string().optional().default(''),
-  GEMINI_MODEL: z.string().default('gemini-2.5-flash'),
+  GEMINI_MODEL: z.string().default('gemini-3.5-flash-lite'),
   IDEMPOTENCY_SECRET: z.string().min(32).default('development-only-change-this-secret-000000'),
   APP_BASE_URL: z.string().url().default('https://continuum-ebuka-chukwukas-projects.vercel.app'),
   API_PUBLIC_URL: z.string().url().default('https://continuum-core.onrender.com'),
