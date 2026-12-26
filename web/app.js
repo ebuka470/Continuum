@@ -109,12 +109,12 @@ async function refreshSession() {
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok || !data.access_token) {
-        token = null;
-        refreshToken = null;
+        clearSessionState();
         throw new Error("Your session expired. Please sign in again.");
       }
       token = data.access_token;
       refreshToken = data.refresh_token || refreshToken;
+      persistSession();
     })().finally(() => { refreshPromise = null; });
   }
   return refreshPromise;
@@ -158,6 +158,7 @@ async function signIn(email, password) {
   if (!data.access_token) throw new Error(data.msg || data.message || "Sign-in failed.");
   token = data.access_token;
   refreshToken = data.refresh_token || null;
+  persistSession();
 }
 async function signUp(email,password) {
   const data = await api("/api/auth/signup", {
@@ -166,6 +167,7 @@ async function signUp(email,password) {
   if (data.access_token) {
     token = data.access_token;
     refreshToken = data.refresh_token || null;
+    persistSession();
     return true;
   }
   return false;
@@ -201,6 +203,7 @@ async function refreshWorkspace() {
   renderImplementation(result.implementation_state || []);
   renderDrift(result.drift_alerts || []);
   await Promise.all([loadCandidates(), loadHistory(), loadDevices(), loadConnections(), loadContextPacks()]);
+  renderDrift(result.drift_alerts || []);
 }
 
 function renderWorkspaceMap(workspace, state) {
@@ -251,7 +254,7 @@ function renderAttention(decisions, questions, drift) {
   const count = $("attention-count");
   const items = [
     ...decisions.filter(item => item.status === "proposed").map(item => ({title:item.title,detail:"Decision proposal · awaiting your review",href:"#decisions",action:"Review decisions",tone:"proposal"})),
-    ...drift.map(item => ({title:item.category + " conflict",detail:item.description || "A possible conflict needs your judgement.",href:"#drift",action:"Review conflict",tone:"conflict"})),
+    ...drift.map(item => ({title:item.category + " conflict",detail:item.explanation || item.description || "A possible conflict needs your judgement.",href:"#drift",action:"Review conflict",tone:"conflict"})),
     ...questions.filter(item => item.status === "open").map(item => ({title:item.question,detail:"Open project question",href:"#project-state",action:"Review questions",tone:"question"}))
   ];
   count.textContent = items.length + (items.length === 1 ? " item" : " items");
@@ -419,18 +422,34 @@ function renderImplementation(items) {
   }
 }
 function renderDrift(items) {
-  const target=$("drift-list");target.replaceChildren();
-  if(!items.length)return empty(target,"No open conflicts detected.");
+  const target=$('drift-list');target.replaceChildren();
+  if(!items.length)return empty(target,'No open conflicts detected.');
   for(const item of items){
-    const card=node("article","record");card.append(node("h3","",item.category+" conflict"));
-    card.append(node("p","",item.description||"A new suggestion may conflict with a confirmed decision."));
-    const actions=node("div","record-actions");
-    for(const [label,resolution] of [["Keep existing","kept_existing"],["Review change","deferred"],["Dismiss","dismissed"]]){
-      const b=node("button","quiet",label);
-      b.addEventListener("click",async()=>{try{await api("/api/drift/"+item.id+"/resolve",{method:"POST",body:JSON.stringify({resolution})});notify("Conflict review saved.");await refreshWorkspace();}catch(e){notify(e.message,true);}});
+    const card=node('article','record');
+    card.append(node('h3','',item.title || ((item.category || 'Project') + ' conflict')));
+    card.append(node('p','',item.explanation || item.description || 'A new suggestion may conflict with a confirmed decision.'));
+    const actions=node('div','record-actions');
+    const compare=node('button','quiet','Compare');
+    const comparison=node('div','drift-compare');comparison.hidden=true;
+    compare.addEventListener('click',()=>{
+      comparison.hidden=!comparison.hidden;
+      if(comparison.hidden)return;
+      comparison.replaceChildren();
+      const existing=currentDecisions.find(record=>record.id===item.existing_decision_id);
+      const candidate=currentCandidates.find(record=>record.id===item.candidate_id);
+      const left=node('section','drift-compare-side');
+      left.append(node('h4','','Confirmed decision'),node('strong','',existing?.title || 'Decision unavailable'),node('p','',existing?.description || 'The source decision is no longer in the current list.'));
+      const right=node('section','drift-compare-side');
+      right.append(node('h4','','New suggestion'),node('strong','',candidate?.title || 'Suggestion unavailable'),node('p','',candidate?.description || 'The source suggestion is no longer pending.'));
+      comparison.append(left,right);
+    });
+    actions.append(compare);
+    for(const [label,resolution] of [['Keep existing','kept_existing'],['Approve change','approved_change'],['Defer','deferred'],['Dismiss','dismissed']]){
+      const b=node('button','quiet',label);
+      b.addEventListener('click',async()=>{b.disabled=true;try{await api('/api/drift/'+item.id+'/resolve',{method:'POST',body:JSON.stringify({resolution})});notify('Conflict review saved.');await refreshWorkspace();}catch(e){notify(e.message,true);b.disabled=false;}});
       actions.append(b);
     }
-    card.append(actions);target.append(card);
+    card.append(actions,comparison);target.append(card);
   }
 }
 async function loadDevices() {
@@ -518,16 +537,19 @@ async function loadHistory(){
   }
 }
 let authMode="signin";$("signin-tab").addEventListener("click",()=>setAuthMode("signin"));$("signup-tab").addEventListener("click",()=>setAuthMode("signup"));$("switch-signup").addEventListener("click",()=>setAuthMode("signup"));
+$("forgot-password").addEventListener("click",async()=>{const email=$("email").value.trim();if(!email||!email.includes("@")){notify("Enter your account email address first.",true);$("email").focus();return;}const button=$("forgot-password");button.disabled=true;try{await api("/api/auth/recover",{method:"POST",body:JSON.stringify({email})});notify("If an account matches that address, a recovery email has been sent.");}catch(error){notify(error.message,true);}finally{button.disabled=false;}});
 $("login-form").addEventListener("submit",async e=>{e.preventDefault();$("login-error").className="error";$("login-error").textContent="";const submit=$("auth-submit");submit.disabled=true;try{if(authMode==="signup"){const active=await signUp($("email").value.trim(),$("password").value);if(!active){$("login-error").className="auth-message";$("login-error").textContent="Account created. Check your email for a confirmation link, then return here to sign in.";return;}}else{await signIn($("email").value.trim(),$("password").value);}signedIn(true);try{await registerDevice();}catch(deviceError){notify("Device status could not be updated: "+deviceError.message,true);}await loadWorkspaces();}catch(error){token=null;refreshToken=null;$("login-error").textContent=error instanceof TypeError?"Could not reach the sign-in service. Check your connection or try another browser/network.":error.message;signedIn(false);}finally{submit.disabled=false;}});
 $("first-workspace-form").addEventListener("submit",async e=>{e.preventDefault();const submit=e.submitter;submit.disabled=true;try{await api("/api/workspaces",{method:"POST",body:JSON.stringify({name:$("first-workspace-name").value.trim(),goal:$("first-workspace-goal").value.trim()})});notify("Workspace created. Your project is ready.");await loadWorkspaces();}catch(error){notify(error.message,true);}finally{submit.disabled=false;}});
-$("sign-out").addEventListener("click",()=>{token=null;refreshToken=null;workspaceId=null;signedIn(false);$("password").value="";$("page-title").textContent="Welcome to Continuum";notify("Signed out.");});
+$("sign-out").addEventListener("click",async()=>{try{if(!token&&refreshToken)await refreshSession();if(token)await fetch(SUPABASE_URL+"/auth/v1/logout",{method:"POST",headers:{"Content-Type":"application/json",apikey:SUPABASE_KEY,Authorization:"Bearer "+token},signal:AbortSignal.timeout(5000)});}catch{}clearSessionState();workspaceId=null;signedIn(false);$("password").value="";$("page-title").textContent="Welcome to Continuum";notify("Signed out.");});
 $("workspace-select").addEventListener("change",async e=>{workspaceId=e.target.value;try{await refreshWorkspace();}catch(err){notify(err.message,true);}});
 $("new-decision-toggle").addEventListener("click",()=>$("decision-form").hidden=!$("decision-form").hidden);
 $("cancel-decision").addEventListener("click",()=>$("decision-form").hidden=true);
 $("decision-form").addEventListener("submit",async e=>{e.preventDefault();try{await api("/api/workspaces/"+workspaceId+"/decisions",{method:"POST",body:JSON.stringify({title:$("decision-title").value.trim(),description:$("decision-description").value,reason:$("decision-reason").value})});e.target.reset();e.target.hidden=true;notify("Saved as a proposal. It is not confirmed.");await refreshWorkspace();}catch(err){notify(err.message,true);}});
+$("rejected-form").addEventListener("submit",async e=>{e.preventDefault();const submit=e.submitter;submit.disabled=true;try{await api("/api/rejected-options",{method:"POST",body:JSON.stringify({workspace_id:workspaceId,title:$("rejected-title").value.trim(),description:$("rejected-description").value,reason:$("rejected-reason").value.trim(),source_platform:"user"})});e.target.reset();notify("Rejected alternative recorded.");await refreshWorkspace();}catch(err){notify(err.message,true);}finally{submit.disabled=false;}});
 $("constraint-form").addEventListener("submit",async e=>{e.preventDefault();try{await api("/api/constraints",{method:"POST",body:JSON.stringify({workspace_id:workspaceId,title:$("constraint-title").value.trim(),description:$("constraint-description").value,is_hard:true})});e.target.reset();notify("Constraint added.");await refreshWorkspace();}catch(err){notify(err.message,true);}});
 $("question-form").addEventListener("submit",async e=>{e.preventDefault();try{await api("/api/open-questions",{method:"POST",body:JSON.stringify({workspace_id:workspaceId,question:$("question-text").value.trim(),context:$("question-context").value})});e.target.reset();notify("Question added.");await refreshWorkspace();}catch(err){notify(err.message,true);}});
 $("implementation-form").addEventListener("submit",async e=>{e.preventDefault();try{await api("/api/implementation-items",{method:"POST",body:JSON.stringify({workspace_id:workspaceId,title:$("implementation-title").value.trim(),description:$("implementation-description").value})});e.target.reset();notify("Work item added.");await refreshWorkspace();}catch(err){notify(err.message,true);}});
+$("manual-capture-form").addEventListener("submit",async e=>{e.preventDefault();const content=$("manual-capture-content").value.trim();const submit=e.submitter;if(!workspaceId)return notify("Choose a workspace first.",true);if(!content)return notify("Paste the text you want to review first.",true);if(!$("manual-capture-consent").checked)return notify("Confirm that you want to send this selected text for extraction.",true);submit.disabled=true;try{const result=await api("/api/ingest",{method:"POST",headers:{"Idempotency-Key":crypto.randomUUID()},body:JSON.stringify({consent:true,workspace_id:workspaceId,source_platform:$("manual-capture-source").value,content,metadata:{capture_method:"manual_import",client_version:"web-0.1.0"}})});e.target.reset();await refreshWorkspace();notify(result.extraction_configured?"Capture processed. Review the suggestions before accepting anything.":"Capture recorded. Automated extraction is not configured yet; no suggestions were generated.");}catch(err){notify(err.message,true);}finally{submit.disabled=false;}});
 $("pack-form").addEventListener("submit",async e=>{e.preventDefault();const submit=e.submitter;submit.disabled=true;try{const result=await api("/api/context/pack",{method:"POST",body:JSON.stringify({workspace_id:workspaceId,task:$("pack-task").value.trim(),target_platform:$("pack-target").value})});const pack=result.content;$("pack-content").value=formatContextPack(pack);$("pack-meta").textContent="State v"+(result.context_pack?.state_version??pack.workspace?.state_version??"—")+" · "+(pack.confirmed_decisions?.length||0)+" confirmed decisions · "+(pack.unresolved_questions?.length||0)+" open questions · "+(pack.provenance?.records?.length||0)+" source records";$("pack-result").hidden=false;await loadContextPacks();notify("Context handoff generated. Its sources and snapshot are saved for review.");}catch(err){notify(err.message,true);}finally{submit.disabled=false;}});
 $("copy-pack").addEventListener("click",async()=>{try{await navigator.clipboard.writeText($("pack-content").value);notify("Context pack copied.");}catch(e){notify("Clipboard access was blocked. Select and copy the text manually.",true);}});
 function packSummary(pack) {
@@ -585,3 +607,6 @@ $("theme-toggle").addEventListener("click", () => {
   try { localStorage.setItem("continuum_theme", next); } catch {}
   applyTheme(next);
 });
+
+async function restoreSession(){if(!refreshToken)return;try{await refreshSession();signedIn(true);try{await registerDevice();}catch{}await loadWorkspaces();}catch{clearSessionState();signedIn(false);}}
+void restoreSession();
