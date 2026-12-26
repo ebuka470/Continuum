@@ -24,3 +24,8 @@ android {
     versionName = "0.1.0"
   }
 }
+
+
+dependencies {
+  implementation("androidx.work:work-runtime-ktx:2.10.0")
+}
