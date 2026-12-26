@@ -4,7 +4,8 @@ import { config } from '../config.js';
 
 const signUpSchema = z.object({
   email: z.string().trim().email().max(320),
-  password: z.string().min(8).max(128)
+  password: z.string().min(8).max(128),
+  full_name: z.string().trim().min(1).max(120).optional()
 });
 
 const signInSchema = z.object({
@@ -13,7 +14,7 @@ const signInSchema = z.object({
   password: z.string().min(1).max(128)
 });
 
-async function proxyAuth(path: 'signup' | 'token', body: Record<string, string>, reply: FastifyReply) {
+async function proxyAuth(path: 'signup' | 'token', body: Record<string, unknown>, reply: FastifyReply) {
   try {
     const response = await fetch(new URL('/auth/v1/' + path + (path === 'token' ? '?grant_type=password' : ''), config.SUPABASE_URL), {
       method: 'POST',
@@ -38,7 +39,11 @@ export async function publicAuthRoutes(app: FastifyInstance) {
   app.post('/api/auth/signup', async (request, reply) => {
     const parsed = signUpSchema.safeParse(request.body);
     if (!parsed.success) return reply.code(400).send({ error: 'validation_error', message: 'Enter a valid email and a password of at least 8 characters.' });
-    return proxyAuth('signup', parsed.data, reply);
+    const { full_name, ...credentials } = parsed.data;
+    return proxyAuth('signup', {
+      ...credentials,
+      ...(full_name ? { data: { full_name } } : {})
+    }, reply);
   });
 
   app.post('/api/auth/signin', async (request, reply) => {
