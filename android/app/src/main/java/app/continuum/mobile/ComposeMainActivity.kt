@@ -16,6 +16,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -299,7 +301,12 @@ class ComposeMainActivity : ComponentActivity() {
         JSONObject().put("workspace_id", ui.selectedWorkspaceId).put("task", ui.taskText.trim())
           .put("target_platform", ui.targetPlatform), accessToken!!)
     }
-    val content = response.opt("content")?.let { if (it is JSONObject || it is JSONArray) it.toString(2) else it.toString() }.orEmpty()
+    val content = when (val value = response.opt("content")) {
+      is JSONObject -> value.toString(2)
+      is JSONArray -> value.toString(2)
+      null -> ""
+      else -> value.toString()
+    }
     ui = ui.copy(handoffPreview = content, busy = false, status = "Review and edit this context before copying.")
   }
 
