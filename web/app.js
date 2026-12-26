@@ -346,11 +346,13 @@ function renderDecisions(items) {
       const confirm = node("button","secondary","Confirm decision");
       const reject = node("button","quiet","Reject");
       confirm.addEventListener("click", async () => {
+        if (!await confirmFlow("This moves the proposal into confirmed project memory. You can supersede it later, and its history will remain available.", "Confirm this decision", "Confirm decision")) return;
         confirm.disabled = true;
         try { await api("/api/decisions/" + item.id + "/confirm",{method:"POST",body:"{}"}); notify("Decision confirmed."); await refreshWorkspace(); }
         catch(e){notify(e.message,true);confirm.disabled=false;}
       });
       reject.addEventListener("click", async () => {
+        if (!await confirmFlow("This marks the proposal as rejected. It remains in the project record and will not become an active decision.", "Reject this proposal", "Reject proposal")) return;
         reject.disabled = true;
         try { await api("/api/decisions/" + item.id + "/reject",{method:"POST",body:"{}"}); notify("Proposal rejected."); await refreshWorkspace(); }
         catch(e){notify(e.message,true);reject.disabled=false;}
@@ -426,7 +428,7 @@ async function loadCandidates() {
     const accept = node("button","secondary","Create proposed decision");
     const dismiss = node("button","quiet","Dismiss");
     accept.addEventListener("click", async () => { accept.disabled=true; try { await api("/api/candidates/"+item.id+"/accept",{method:"POST",body:"{}"}); notify("Created a proposal. It still needs your confirmation."); await refreshWorkspace(); } catch(e){notify(e.message,true);accept.disabled=false;} });
-    dismiss.addEventListener("click", async () => { dismiss.disabled=true; try { await api("/api/candidates/"+item.id+"/dismiss",{method:"POST",body:"{}"}); notify("Suggestion dismissed."); await refreshWorkspace(); } catch(e){notify(e.message,true);dismiss.disabled=false;} });
+    dismiss.addEventListener("click", async () => { if(!await confirmFlow("This removes the suggestion from your pending review queue. It will not be added to project memory.", "Dismiss this suggestion", "Dismiss suggestion"))return; dismiss.disabled=true; try { await api("/api/candidates/"+item.id+"/dismiss",{method:"POST",body:"{}"}); notify("Suggestion dismissed."); await refreshWorkspace(); } catch(e){notify(e.message,true);dismiss.disabled=false;} });
     actions.append(accept,dismiss);card.append(actions);target.append(card);
   }
 }
