@@ -1,4 +1,4 @@
-# Continuum Android companion (0.1.0)
+# Continuum Android companion (0.2.0)
 
 The first Android companion milestone is a native Kotlin app using platform views and the Continuum API.
 
@@ -10,15 +10,21 @@ The first Android companion milestone is a native Kotlin app using platform view
 - A review screen and a separate confirmation before upload.
 - Pending candidate review, proposed-decision creation, and dismissal.
 - Task-specific context-pack generation and clipboard copy.
+- Encrypted local queue for captures explicitly approved by the user.
+- WorkManager background sync with network constraints and retry/backoff.
+- Refresh token protected at rest using an Android Keystore AES-GCM key.
+- Native Android styling with warm editorial surfaces and touch-sized controls.
 
 ## Privacy
-- No accessibility service, background screen reading, or automatic conversation scraping.
+- No accessibility service, background screen reading, keyboard monitoring, notification scraping, or automatic conversation scraping.
+- Background work syncs only captures the user has reviewed and explicitly approved. It does not collect new content while the app is closed.
+- Android cannot reliably identify every sensitive field in other apps; Continuum therefore never attempts system-wide text capture.
 - Shared text is only prefilled for review. It is uploaded only after the user taps Save and confirms.
-- Access and refresh tokens remain in memory and are not written to disk. The app refreshes an expired access token during the active process. Signing out clears both; restarting the process requires signing in again.
+- The refresh token is encrypted at rest with an AES-GCM key held by Android Keystore so approved queued captures can sync after the app closes. Access tokens are short-lived and refreshed by the worker. Signing out cancels pending work and clears the encrypted local queue and session.
 - The extension/API use only the Supabase publishable key. Never use a service-role key in a client app.
 - The server stores a content hash and extracted structured candidates, not raw captured text.
 
 ## Build
 Open the `android/` directory in Android Studio with JDK 17 and Android SDK 35 installed. Gradle sync, then build the app module.
 
-This is a development foundation, not a Play Store release. A device/emulator pass is still required for the share target, authentication, and API workflows.
+The GitHub Actions Android workflow builds a debug APK and uploads it as an artifact on each successful main-branch build. Download it from the repository's Actions → Android CI → Artifacts. This is a sideloadable test build, not a Play Store release. A physical-device pass is still required before wider distribution.
