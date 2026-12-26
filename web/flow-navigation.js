@@ -10,7 +10,7 @@
   const pages = {
     overview: {
       title: 'Your workspace',
-      sections: ['overview', 'workspace-map-panel', 'attention-panel'],
+      sections: ['home-start', 'overview', 'workspace-map-panel', 'attention-panel'],
       showGrid: true,
       showDecision: false,
       showPack: true
@@ -57,7 +57,7 @@
     const visible = new Set(config.sections);
 
     for (const id of [
-      'overview', 'workspace-map-panel', 'attention-panel',
+      'home-start', 'overview', 'workspace-map-panel', 'attention-panel',
       'memory-page-header', 'memory-feed', 'decisions', 'project-state',
       'review-page-header', 'candidates', 'drift',
       'connect-page-header', 'connections', 'devices', 'history'
