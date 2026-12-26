@@ -41,7 +41,10 @@ export function inspectSharedLinkUrl(raw: string): { url: URL; provider: SharedP
   }
   const provider = (Object.keys(HOSTS) as SharedProvider[]).find(key => HOSTS[key].includes(url.hostname.toLowerCase()));
   if (!provider) throw new Error('This provider is not supported. Use a ChatGPT, Claude or Gemini public share link.');
-  const validPath = provider === 'chatgpt' ? /^\/share\/[A-Za-z0-9_-]+\/?$/.test(url.pathname)
+  // ChatGPT currently issues both canonical /share/{id} URLs and short
+  // /s/t_{id} share URLs. The latter commonly redirect to the canonical page.
+  const validPath = provider === 'chatgpt'
+    ? (/^\/share\/[A-Za-z0-9_-]+\/?$/.test(url.pathname) || /^\/s\/t_[A-Za-z0-9_-]+\/?$/.test(url.pathname))
     : /^\/share\/[A-Za-z0-9_-]+\/?$/.test(url.pathname);
   if (!validPath) throw new Error('Use the provider’s public conversation share URL, not a private chat or account URL.');
   url.hash = '';

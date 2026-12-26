@@ -4,6 +4,7 @@ import { inspectSharedLinkUrl, parseSharedConversation } from '../src/services/s
 describe('shared conversation importer', () => {
   it('accepts only supported public share URL paths', () => {
     expect(inspectSharedLinkUrl('https://chatgpt.com/share/example-id').provider).toBe('chatgpt');
+    expect(inspectSharedLinkUrl('https://chatgpt.com/s/t_6b30086a3a0881918cc0785be3b2563f').provider).toBe('chatgpt');
     expect(() => inspectSharedLinkUrl('https://chatgpt.com/c/private-chat')).toThrow(/public conversation share URL/i);
   });
 
