@@ -303,20 +303,31 @@ class ComposeMainActivity : ComponentActivity() {
     loadWorkspaces()
   }
 
-  private fun restoreSession(saved: String) = launchWork {
-    val session = withContext(Dispatchers.IO) { api.refresh(saved) }
-    accessToken = session.optString("access_token")
-    val restoredEmail = session.optJSONObject("user")?.optString("email").orEmpty().ifBlank {
-      runCatching { JSONObject(String(Base64.decode(accessToken!!.split(".")[1], Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING))).optString("email") }.getOrDefault("")
+  private fun restoreSession(saved: String) {
+    lifecycleScope.launch {
+      ui = ui.copy(busy = true)
+      try {
+        val session = withContext(Dispatchers.IO) { api.refresh(saved) }
+        accessToken = session.optString("access_token")
+        val restoredEmail = session.optJSONObject("user")?.optString("email").orEmpty().ifBlank {
+          runCatching { JSONObject(String(Base64.decode(accessToken!!.split(".")[1], Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING))).optString("email") }.getOrDefault("")
+        }
+        ui = ui.copy(email = restoredEmail)
+        refreshToken = session.optString("refresh_token").ifBlank { saved }
+        vault.updateRefreshToken(refreshToken!!)
+        withContext(Dispatchers.IO) {
+          runCatching { api.authorized("POST", "/api/devices/register",
+            JSONObject().put("device_id", deviceId).put("device_name", "Android companion").put("platform", "android"), accessToken!!) }
+        }
+        loadWorkspaces()
+      } catch (error: Exception) {
+        vault.clear()
+        accessToken = null
+        refreshToken = null
+        ui = ui.copy(stage = EntryStage.AUTH, authMode = "signin", password = "", busy = false,
+          status = error.message ?: "Your session could not be restored. Please sign in again.")
+      }
     }
-    ui = ui.copy(email = restoredEmail)
-    refreshToken = session.optString("refresh_token").ifBlank { saved }
-    vault.updateRefreshToken(refreshToken!!)
-    withContext(Dispatchers.IO) {
-      runCatching { api.authorized("POST", "/api/devices/register",
-        JSONObject().put("device_id", deviceId).put("device_name", "Android companion").put("platform", "android"), accessToken!!) }
-    }
-    loadWorkspaces()
   }
 
   private suspend fun loadWorkspaces() {
