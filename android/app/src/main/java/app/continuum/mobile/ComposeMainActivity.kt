@@ -506,6 +506,7 @@ private fun ContinuumRoot(
 
 @Composable
 private fun OnboardingScreen(state: UiState, onState: (UiState) -> Unit) {
+  val context = LocalContext.current
   val pages = listOf(
     "Your work should remember where you left off." to "Continuum keeps project decisions, constraints and next steps together, so moving between AI assistants does not mean starting over.",
     "Your context stays under your control." to "Nothing is silently collected from other apps. You choose what to share, review what Continuum extracts, and approve changes before they become part of project memory.",
@@ -558,7 +559,9 @@ private fun OnboardingScreen(state: UiState, onState: (UiState) -> Unit) {
     Button(onClick = {
       if (state.onboardingPage < 2) onState(state.copy(onboardingPage = state.onboardingPage + 1))
       else {
-        // Preferences are local handoff settings, never provider credentials.
+        // Persist only assistant destination preferences, never provider credentials.
+        context.getSharedPreferences("continuum", Context.MODE_PRIVATE).edit()
+          .putStringSet("selected_ai_tools", state.aiTargets).apply()
         onState(state.copy(stage = EntryStage.AUTH, authMode = "signup"))
       }
     }, modifier = Modifier.fillMaxWidth().height(54.dp)) { Text(if (state.onboardingPage == 2) "Create account" else "Continue") }
