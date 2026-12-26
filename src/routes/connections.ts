@@ -164,7 +164,6 @@ export async function providerConnectionRoutes(app: FastifyInstance) {
 
   app.get('/api/connections/oauth/callback', async (request, reply) => {
     const query = request.query as { state?: string; code?: string; error?: string };
-    const clear = () => clearCookie(reply);
     const saved = query.state ? open(query.state) : null;
     if (!saved || saved.state !== query.state || saved.expiresAt < Date.now()) {
       return redirect(reply, frontendResult(saved?.provider || 'google', 'error', 'invalid_or_expired_state'));
@@ -205,8 +204,9 @@ export async function providerConnectionRoutes(app: FastifyInstance) {
     const providerResult = providerSchema.safeParse((request.params as { provider?: string }).provider);
     const query = z.object({ workspace_id: z.string().uuid() }).safeParse(request.query);
     if (!providerResult.success || !query.success) return reply.code(400).send({ error: 'validation_error', message: 'Invalid provider or workspace.' });
-    const { client, user } = request.auth!;
-    const { error } = await client.from('provider_connections' as never)
+    const { user } = request.auth!;
+    const client = createClient(config.SUPABASE_URL, config.SUPABASE_PUBLISHABLE_KEY, { auth: { autoRefreshToken: false, persistSession: false }, global: { headers: { Authorization: request.headers.authorization! } } });
+    const { error } = await client.from('provider_connections')
       .delete().eq('provider', providerResult.data).eq('workspace_id', query.data.workspace_id).eq('user_id', user.id);
     if (error) return reply.code(400).send({ error: 'disconnect_failed', message: 'Could not remove this connection.' });
     return { disconnected: true };
@@ -215,7 +215,7 @@ export async function providerConnectionRoutes(app: FastifyInstance) {
 
 function sealToken(value: string): string {
   const iv = randomBytes(12);
-  const cipher = createCipheriv('aes-256-gcm', encryptionKey(), iv);
+  const cipher = createCipheriv('aes-256-gcm', tokenEncryptionKey(), iv);
   const encrypted = Buffer.concat([cipher.update(value, 'utf8'), cipher.final()]);
   return Buffer.concat([iv, cipher.getAuthTag(), encrypted]).toString('base64url');
 }
