@@ -166,6 +166,8 @@ private data class UiState(
   val sourceCatalog: List<SourceChoice> = emptyList(),
   val catalogProvider: String = "google",
   val captureText: String = "",
+  val captureSourcePlatform: String = "other",
+  val captureSourceConversation: String = "",
   val taskText: String = "",
   val targetPlatform: String = "generic",
   val handoffPreview: String = "",
@@ -544,19 +546,21 @@ class ComposeMainActivity : ComponentActivity() {
       val title = result.optString("title", "Shared conversation")
       val content = result.optString("content")
       require(content.isNotBlank()) { "The provider did not return readable conversation text." }
-      ui = ui.copy(captureText = content, captureConfirm = true, busy = false,
+      ui = ui.copy(captureText = content, captureSourcePlatform = provider,
+        captureSourceConversation = result.optString("canonical_url"), captureConfirm = true, busy = false,
         status = "$provider link read. Review the conversation preview, then approve it to sync.")
       return@launchWork
     }
     val payload = JSONObject().put("consent", true).put("workspace_id", ui.selectedWorkspaceId)
-      .put("source_platform", "other").put("content", ui.captureText.trim())
-      .put("metadata", JSONObject().put("capture_method", "android_share_or_paste").put("client_version", "1.0.0").put("device_id", deviceId))
+       .put("source_platform", ui.captureSourcePlatform).put("content", ui.captureText.trim())
+      .put("metadata", JSONObject().put("capture_method", if (ui.captureSourceConversation.isNotBlank()) "public_shared_link" else "android_share_or_paste").put("client_version", "1.0.0").put("device_id", deviceId))
+    if (ui.captureSourceConversation.isNotBlank()) payload.put("source_conversation", ui.captureSourceConversation)
     vault.enqueueCapture(payload)
     val constraints = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
     val work = OneTimeWorkRequestBuilder<CaptureSyncWorker>().setConstraints(constraints).build()
     WorkManager.getInstance(this).enqueueUniqueWork("continuum-capture-sync", ExistingWorkPolicy.APPEND_OR_REPLACE, work)
     window.decorView.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
-    ui = ui.copy(captureText = "", captureConfirm = false, busy = false,
+    ui = ui.copy(captureText = "", captureSourcePlatform = "other", captureSourceConversation = "", captureConfirm = false, busy = false,
       status = "Approved and encrypted on this device. It will sync when a network is available.")
   }
 
