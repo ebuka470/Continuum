@@ -20,6 +20,9 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -40,6 +43,11 @@ import androidx.compose.material.icons.outlined.Devices
 import androidx.compose.material.icons.outlined.FactCheck
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.MailOutline
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.TouchApp
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.PendingActions
 import androidx.compose.material.icons.outlined.Refresh
@@ -58,6 +66,8 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -115,6 +125,7 @@ private data class UiState(
   val stage: EntryStage = EntryStage.ONBOARDING,
   val onboardingPage: Int = 0,
   val authMode: String = "signin",
+  val fullName: String = "",
   val email: String = "",
   val password: String = "",
   val workspaceName: String = "",
@@ -161,6 +172,8 @@ class ComposeMainActivity : ComponentActivity() {
     val prefs = getSharedPreferences("continuum", Context.MODE_PRIVATE)
     ui = ui.copy(
       dark = prefs.getBoolean("dark_mode", false),
+      stage = if (prefs.getBoolean("onboarding_complete", false)) EntryStage.AUTH else EntryStage.ONBOARDING,
+      authMode = "signin",
       aiTargets = prefs.getStringSet("selected_ai_tools", emptySet())?.toSet() ?: emptySet()
     )
     val shared = if (intent?.action == Intent.ACTION_SEND && intent.type == "text/plain")
