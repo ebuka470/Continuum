@@ -70,7 +70,9 @@ class MainActivity : Activity() {
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
-    darkMode = getSharedPreferences("continuum", Context.MODE_PRIVATE).getBoolean("dark_mode", false)
+    val preferences = getSharedPreferences("continuum", Context.MODE_PRIVATE)
+    darkMode = preferences.getBoolean("dark_mode", false)
+    selectedAiTools.addAll(preferences.getStringSet("selected_ai_tools", emptySet()) ?: emptySet())
     buildUi()
     val savedRefreshToken = SecureVault(this).refreshToken()
     if (!savedRefreshToken.isNullOrBlank()) {
@@ -472,8 +474,8 @@ class MainActivity : Activity() {
         completeSignIn()
       } else {
         runOnUiThread {
-          setStatus("Account created. Check your email for the confirmation link, then return here to sign in.")
           setAuthMode("signin")
+          setStatus("Account created. Check your email for the confirmation link, then return here to sign in.")
         }
       }
     }
