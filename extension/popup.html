@@ -10,6 +10,7 @@
   <main class="app">
     <header class="brand"><div class="mark" aria-hidden="true"><svg viewBox="0 0 32 32" width="25" height="25" fill="none"><path d="M22.7 8.2a10.2 10.2 0 1 0 0 15.6" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"/><path d="M22.7 8.2h-6.1m6.1 0v6.1" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="23" cy="23.5" r="2.4" fill="#55d2c2"/></svg></div><div><h1>Continuum</h1><p>Keep the thread. Keep the decisions.</p></div></header>
     <p id="status" class="status" role="status" aria-live="polite">Connect to your Continuum workspace.</p>
+    <button id="retry" class="secondary" type="button" hidden>Try again</button>
 
     <section id="login-panel" class="panel">
       <p class="hint">YOUR PRIVATE PROJECT MEMORY</p><h2>Sign in to your workspace</h2>
@@ -25,7 +26,8 @@
       <label>Save to<select id="workspace" required></select></label>
       <div class="capture-actions"><button id="capture-selection" class="secondary" type="button">Capture selected text</button><span id="capture-count">Nothing captured</span></div>
       <label>Review before saving<textarea id="capture-text" rows="7" maxlength="100000" placeholder="Select text on the current page, or paste context here. Nothing is sent until you press Save capture."></textarea></label>
-      <label>Source platform<select id="platform"><option value="chatgpt">ChatGPT</option><option value="claude">Claude</option><option value="gemini">Gemini</option><option value="other">Other</option></select></label>
+      <p id="source-line" class="hint source-line" hidden><span id="source-url"></span> <button id="remove-source" class="quiet" type="button">Remove link</button></p>
+      <label>Source platform<select id="platform"><option value="chatgpt">ChatGPT</option><option value="claude">Claude</option><option value="gemini">Gemini</option><option value="other" selected>Other</option></select></label>
       <button id="save-capture" type="button">Save capture</button>
       <div class="review-heading"><h2>Decision candidates</h2><button id="refresh-candidates" class="quiet" type="button">Refresh</button></div>
       <p class="hint">Extracted suggestions stay pending until you review them. Creating a proposed decision does not confirm it.</p>
@@ -39,6 +41,7 @@
     </section>
     <footer>Nothing is captured or uploaded without your action. You approve every source and every capture.</footer>
   </main>
+  <script src="handoff.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>
