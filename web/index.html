@@ -47,7 +47,20 @@
 <section id="app-view" hidden>
   <section id="onboarding-view" class="panel onboarding-card" hidden><p class="eyebrow">GET STARTED</p><h2>Create your first workspace</h2><p class="muted">A workspace holds one project’s decisions, constraints and progress. You can add more later.</p><form id="first-workspace-form" class="onboarding-form"><label>Workspace name<input id="first-workspace-name" required maxlength="120" placeholder="e.g. Product launch"></label><label>What are you working towards? <span class="optional">Optional</span><textarea id="first-workspace-goal" rows="3" maxlength="2000" placeholder="A short description of the project’s goal"></textarea></label><button class="primary" type="submit">Create workspace</button></form></section>
 
-        <section id="overview" class="overview-grid">
+        <section id="memory-page-header" class="flow-page-header" hidden aria-labelledby="memory-page-title">
+  <div><p class="eyebrow">PROJECT MEMORY</p><h2 id="memory-page-title">A record of what matters.</h2><p>Decisions, constraints, rejected paths and open questions — kept distinct, traceable and under your control.</p></div>
+  <div class="flow-page-note"><span class="flow-note-dot"></span><span>Only your explicit approvals become confirmed.</span></div>
+</section>
+<section id="review-page-header" class="flow-page-header" hidden aria-labelledby="review-page-title">
+  <div><p class="eyebrow">HUMAN-IN-THE-LOOP</p><h2 id="review-page-title">Review before anything changes.</h2><p>Inspect extracted suggestions and possible conflicts. Nothing becomes authoritative just because an AI proposed it.</p></div>
+  <div class="flow-page-note"><span class="flow-note-dot"></span><span>Your review is the final decision.</span></div>
+</section>
+<section id="connect-page-header" class="flow-page-header" hidden aria-labelledby="connect-page-title">
+  <div><p class="eyebrow">CONNECTED WITH INTENTION</p><h2 id="connect-page-title">Choose what Continuum can read.</h2><p>Connect an account, select individual sources, and manage the devices and sync permissions you have approved.</p></div>
+  <div class="flow-page-note"><span class="flow-note-dot"></span><span>No passive monitoring. No unapproved source sync.</span></div>
+</section>
+
+<section id="overview" class="overview-grid">
           <div class="welcome-card"><div><p class="eyebrow">ACTIVE WORKSPACE</p><h2 id="workspace-name">—</h2><p id="workspace-goal" class="muted">Your project goal will appear here.</p></div><div class="version" id="state-version">STATE V—</div></div>
           <div class="stat-card"><span>Confirmed decisions</span><strong id="stat-confirmed">0</strong><small>Authoritative project choices</small></div>
           <div class="stat-card"><span>Awaiting review</span><strong id="stat-proposed">0</strong><small>Suggestions, not approvals</small></div>
@@ -146,6 +159,7 @@
       <div id="toast" class="toast" role="status" aria-live="polite"></div>
     </main>
   </div>
+  <script src="/flow-navigation.js" defer></script>
   <script src="/app.js" defer></script>
 </body>
 </html>

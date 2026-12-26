@@ -29,6 +29,44 @@ function node(tag, className, text) {
 }
 function empty(target, message) { target.replaceChildren(node("p", "empty", message)); }
 
+function confirmFlow(message, title = "Confirm this change", actionLabel = "Continue") {
+  return new Promise(resolve => {
+    const dialog = node("dialog", "flow-dialog");
+    const panel = node("div", "flow-dialog-panel");
+    const kicker = node("p", "eyebrow", "YOUR APPROVAL");
+    const heading = node("h2", "", title);
+    heading.id = "flow-dialog-title";
+    const copy = node("p", "muted", message);
+    copy.id = "flow-dialog-description";
+    dialog.setAttribute("aria-labelledby", heading.id);
+    dialog.setAttribute("aria-describedby", copy.id);
+    const previousFocus = document.activeElement;
+    const actions = node("div", "flow-dialog-actions");
+    const cancel = node("button", "quiet", "Go back");
+    const approve = node("button", "primary", actionLabel);
+    cancel.type = approve.type = "button";
+    actions.append(cancel, approve);
+    panel.append(kicker, heading, copy, actions);
+    dialog.append(panel);
+    document.body.append(dialog);
+    let settled = false;
+    const finish = value => {
+      if (settled) return;
+      settled = true;
+      dialog.close();
+      dialog.remove();
+      if (previousFocus && typeof previousFocus.focus === "function") previousFocus.focus();
+      resolve(value);
+    };
+    cancel.addEventListener("click", () => finish(false));
+    approve.addEventListener("click", () => finish(true));
+    dialog.addEventListener("cancel", event => { event.preventDefault(); finish(false); });
+    dialog.showModal();
+    cancel.focus();
+  });
+}
+
+
 function packRecord(record) {
   if (!record || typeof record !== "object") return String(record ?? "");
   const title = record.title || record.question || record.name || "Untitled item";
@@ -179,12 +217,11 @@ function signedIn(show) {
   $("sign-out").hidden = !show;
   $("connection-state").textContent = show ? "Connected securely" : "Not connected";
 }
-async function loadWorkspaces(){const result=await api("/api/workspaces");const select=$("workspace-select");select.replaceChildren();for(const workspace of result.workspaces||[]){const option=node("option","",workspace.name);option.value=workspace.id;select.append(option);}select.disabled=!select.options.length;const sections=document.querySelectorAll("#app-view > .section-grid, #app-view > .section-panel");if(!select.options.length){workspaceId=null;$("page-title").textContent="Create your first workspace";$("onboarding-view").hidden=false;$("overview").hidden=true;sections.forEach(el=>el.hidden=true);return;}$("onboarding-view").hidden=true;$("overview").hidden=false;sections.forEach(el=>el.hidden=false);workspaceId=select.value;await refreshWorkspace();}
+async function loadWorkspaces(){const result=await api("/api/workspaces");const select=$("workspace-select");select.replaceChildren();for(const workspace of result.workspaces||[]){const option=node("option","",workspace.name);option.value=workspace.id;select.append(option);}select.disabled=!select.options.length;const sections=document.querySelectorAll("#app-view > .section-grid, #app-view > .section-panel");if(!select.options.length){workspaceId=null;$("page-title").textContent="Create your first workspace";$("onboarding-view").hidden=false;$("overview").hidden=true;sections.forEach(el=>el.hidden=true);return;}$("onboarding-view").hidden=true;$("overview").hidden=false;sections.forEach(el=>el.hidden=false);workspaceId=select.value;await refreshWorkspace();if(window.continuumNavigate)window.continuumNavigate(location.hash.slice(1)||"overview");}
 async function refreshWorkspace() {
   if (!workspaceId) return;
   const result = await api("/api/workspaces/" + encodeURIComponent(workspaceId) + "/state");
   const w = result.workspace;
-  $("page-title").textContent = w.name;
   $("workspace-name").textContent = w.name;
   $("workspace-goal").textContent = w.goal || w.description || "No project goal has been added yet.";
   $("state-version").textContent = "STATE V" + w.state_version;
@@ -314,11 +351,13 @@ function renderDecisions(items) {
       const confirm = node("button","secondary","Confirm decision");
       const reject = node("button","quiet","Reject");
       confirm.addEventListener("click", async () => {
+        if (!await confirmFlow("This moves the proposal into confirmed project memory. You can supersede it later, and its history will remain available.", "Confirm this decision", "Confirm decision")) return;
         confirm.disabled = true;
         try { await api("/api/decisions/" + item.id + "/confirm",{method:"POST",body:"{}"}); notify("Decision confirmed."); await refreshWorkspace(); }
         catch(e){notify(e.message,true);confirm.disabled=false;}
       });
       reject.addEventListener("click", async () => {
+        if (!await confirmFlow("This marks the proposal as rejected. It remains in the project record and will not become an active decision.", "Reject this proposal", "Reject proposal")) return;
         reject.disabled = true;
         try { await api("/api/decisions/" + item.id + "/reject",{method:"POST",body:"{}"}); notify("Proposal rejected."); await refreshWorkspace(); }
         catch(e){notify(e.message,true);reject.disabled=false;}
@@ -355,7 +394,7 @@ function renderDecisions(items) {
         form.append(titleLabel,descriptionLabel,reasonLabel,submit,cancel);
         form.addEventListener("submit", async event => {
           event.preventDefault();
-          if (!confirm("This creates a new confirmed decision and marks the current decision as superseded. Continue?")) return;
+          if (!await confirmFlow("This creates a new confirmed decision and marks the current decision as superseded. The current record remains in the history.", "Confirm successor decision")) return;
           submit.disabled = true;
           try {
             await api("/api/decisions/" + item.id + "/supersede", {
@@ -394,7 +433,7 @@ async function loadCandidates() {
     const accept = node("button","secondary","Create proposed decision");
     const dismiss = node("button","quiet","Dismiss");
     accept.addEventListener("click", async () => { accept.disabled=true; try { await api("/api/candidates/"+item.id+"/accept",{method:"POST",body:"{}"}); notify("Created a proposal. It still needs your confirmation."); await refreshWorkspace(); } catch(e){notify(e.message,true);accept.disabled=false;} });
-    dismiss.addEventListener("click", async () => { dismiss.disabled=true; try { await api("/api/candidates/"+item.id+"/dismiss",{method:"POST",body:"{}"}); notify("Suggestion dismissed."); await refreshWorkspace(); } catch(e){notify(e.message,true);dismiss.disabled=false;} });
+    dismiss.addEventListener("click", async () => { if(!await confirmFlow("This removes the suggestion from your pending review queue. It will not be added to project memory.", "Dismiss this suggestion", "Dismiss suggestion"))return; dismiss.disabled=true; try { await api("/api/candidates/"+item.id+"/dismiss",{method:"POST",body:"{}"}); notify("Suggestion dismissed."); await refreshWorkspace(); } catch(e){notify(e.message,true);dismiss.disabled=false;} });
     actions.append(accept,dismiss);card.append(actions);target.append(card);
   }
 }
@@ -513,6 +552,7 @@ async function loadConnections() {
       const disconnect=node("button","quiet danger","Disconnect");
       disconnect.type="button";
       disconnect.addEventListener("click",async()=>{
+        if(!await confirmFlow("This disconnects the provider from this workspace. Approved source records remain visible, but syncing will stop until you reconnect.", "Disconnect "+item.title, "Disconnect"))return;
         disconnect.disabled=true;
         try{await api("/api/connections/"+item.id+"?workspace_id="+encodeURIComponent(workspaceId),{method:"DELETE"});notify(item.title+" disconnected from this workspace.");await loadConnections();}
         catch(error){notify(error.message,true);disconnect.disabled=false;}
@@ -595,7 +635,7 @@ async function loadApprovedSources(connections = null) {
     const toggle=node("button","quiet",source.sync_enabled?"Pause":"Resume");
     toggle.addEventListener("click",async()=>{try{await api("/api/sources/"+source.id,{method:"PATCH",body:JSON.stringify({sync_enabled:!source.sync_enabled})});await loadApprovedSources(connections);}catch(e){notify(e.message,true);}});
     const remove=node("button","quiet danger","Remove");
-    remove.addEventListener("click",async()=>{try{await api("/api/sources/"+source.id,{method:"DELETE"});notify("Source removed.");await loadApprovedSources(connections);}catch(e){notify(e.message,true);}});
+    remove.addEventListener("click",async()=>{if(!await confirmFlow("This removes the approved source from this workspace. Continuum will stop syncing it. Existing project records are not deleted.", "Remove approved source", "Remove source"))return;try{await api("/api/sources/"+source.id,{method:"DELETE"});notify("Source removed.");await loadApprovedSources(connections);}catch(e){notify(e.message,true);}});
     actions.append(sync,toggle,remove);card.append(actions);target.append(card);
   }
   for(const provider of ["google","github"]) {
@@ -734,10 +774,6 @@ $("refresh-connections").addEventListener("click",async()=>{try{await loadConnec
 if ("serviceWorker" in navigator && location.protocol === "https:") {
   window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js").catch(() => {}));
 }
-
-document.querySelectorAll(".sidebar nav a").forEach(link => link.addEventListener("click", () => {
-  document.querySelectorAll(".sidebar nav a").forEach(item => { item.classList.toggle("active",item===link); if(item===link)item.setAttribute("aria-current","location");else item.removeAttribute("aria-current"); });
-}));
 
 $("theme-toggle").addEventListener("click", () => {
   const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";

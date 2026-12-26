@@ -7,6 +7,49 @@ const status = (message, error = false) => {
   $("status").textContent = message;
   $("status").classList.toggle("error", error);
 };
+function confirmFlow(message, title = "Review before sending", actionLabel = "Approve and save") {
+  return new Promise(resolve => {
+    const dialog = document.createElement("dialog");
+    dialog.className = "flow-dialog";
+    const panel = document.createElement("div");
+    panel.className = "flow-dialog-panel";
+    const heading = document.createElement("h2");
+    heading.id = "flow-dialog-title";
+    heading.textContent = title;
+    const copy = document.createElement("p");
+    copy.id = "flow-dialog-description";
+    copy.textContent = message;
+    dialog.setAttribute("aria-labelledby", heading.id);
+    dialog.setAttribute("aria-describedby", copy.id);
+    const previousFocus = document.activeElement;
+    const actions = document.createElement("div");
+    actions.className = "flow-dialog-actions";
+    const cancel = document.createElement("button");
+    cancel.className = "secondary";
+    cancel.textContent = "Go back";
+    const approve = document.createElement("button");
+    approve.textContent = actionLabel;
+    actions.append(cancel, approve);
+    panel.append(heading, copy, actions);
+    dialog.append(panel);
+    document.body.append(dialog);
+    let done = false;
+    const finish = value => {
+      if (done) return;
+      done = true;
+      dialog.close();
+      dialog.remove();
+      if (previousFocus && typeof previousFocus.focus === "function") previousFocus.focus();
+      resolve(value);
+    };
+    cancel.addEventListener("click", () => finish(false));
+    approve.addEventListener("click", () => finish(true));
+    dialog.addEventListener("cancel", event => { event.preventDefault(); finish(false); });
+    dialog.showModal();
+    cancel.focus();
+  });
+}
+
 const readSession = () => new Promise((resolve) => chrome.storage.session.get(["access_token","refresh_token"], resolve));
 const saveSession = (session) => new Promise((resolve) => chrome.storage.session.set({
   access_token:session.access_token,
@@ -136,6 +179,7 @@ async function loadCandidates() {
     dismiss.type = "button";
     dismiss.textContent = "Dismiss";
     dismiss.addEventListener("click", async () => {
+      if (!await confirmFlow("This removes the suggestion from your pending review queue. It will not be added to project memory.", "Dismiss this suggestion", "Dismiss suggestion")) return;
       dismiss.disabled = true;
       try {
         await api(`/api/candidates/${encodeURIComponent(candidate.id)}/dismiss`, {method:"POST",body:"{}"});
@@ -210,7 +254,7 @@ $("save-capture").addEventListener("click", async () => {
   const workspace_id = $("workspace").value;
   if (!workspace_id) return status("Choose a workspace first.", true);
   if (!content) return status("There is no text to save.", true);
-  if (!confirm("Save this reviewed text to Continuum? The raw conversation text is not retained by the server; only extracted structured context and metadata are stored.")) return;
+  if (!await confirmFlow("Only this text excerpt will be submitted for extraction. Continuum stores structured results and a content hash, not the raw excerpt. Do not include passwords or secrets.", "Approve this capture")) return;
   $("save-capture").disabled = true;
   try {
     const result = await api("/api/ingest", {
@@ -242,8 +286,12 @@ $("build-pack").addEventListener("click", async () => {
 });
 
 $("copy-pack").addEventListener("click", async () => {
-  await navigator.clipboard.writeText($("pack-content").value);
-  status("Context pack copied.");
+  try {
+    await navigator.clipboard.writeText($("pack-content").value);
+    status("Context pack copied.");
+  } catch {
+    status("Clipboard access was blocked. Select and copy the context pack manually.", true);
+  }
 });
 
 (async () => {

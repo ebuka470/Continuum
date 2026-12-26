@@ -8,11 +8,11 @@
 </head>
 <body>
   <main class="app">
-    <header class="brand"><div class="mark">C</div><div><h1>Continuum</h1><p>Keep the thread. Keep the decisions.</p></div></header>
+    <header class="brand"><div class="mark" aria-hidden="true"><svg viewBox="0 0 32 32" width="25" height="25" fill="none"><path d="M22.7 8.2a10.2 10.2 0 1 0 0 15.6" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"/><path d="M22.7 8.2h-6.1m6.1 0v6.1" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="23" cy="23.5" r="2.4" fill="#55d2c2"/></svg></div><div><h1>Continuum</h1><p>Keep the thread. Keep the decisions.</p></div></header>
     <p id="status" class="status" role="status" aria-live="polite">Connect to your Continuum workspace.</p>
 
     <section id="login-panel" class="panel">
-      <h2>Sign in</h2>
+      <p class="hint">YOUR PRIVATE PROJECT MEMORY</p><h2>Sign in to your workspace</h2>
       <form id="login-form">
         <label>Email<input id="email" type="email" autocomplete="username" required></label>
         <label>Password<input id="password" type="password" autocomplete="current-password" required></label>
@@ -21,7 +21,7 @@
     </section>
 
     <section id="workspace-panel" class="panel" hidden>
-      <div class="section-heading"><h2>Your workspace</h2><button id="sign-out" class="quiet" type="button">Sign out</button></div>
+      <div class="section-heading"><h2>Workspace controls</h2><button id="sign-out" class="quiet" type="button">Sign out</button></div>
       <label>Save to<select id="workspace" required></select></label>
       <div class="capture-actions"><button id="capture-selection" class="secondary" type="button">Capture selected text</button><span id="capture-count">Nothing captured</span></div>
       <label>Review before saving<textarea id="capture-text" rows="7" maxlength="100000" placeholder="Select text on the current page, or paste context here. Nothing is sent until you press Save capture."></textarea></label>
@@ -31,13 +31,13 @@
       <p class="hint">Extracted suggestions stay pending until you review them. Creating a proposed decision does not confirm it.</p>
       <div id="candidate-list" class="candidate-list"><p class="hint">No candidates loaded yet.</p></div>
       <hr>
-      <h2>Build a context pack</h2>
+      <h2>Continue with context</h2>
       <label>What are you working on?<textarea id="task" rows="3" maxlength="4000" placeholder="Describe the task you want to continue…"></textarea></label>
       <label>Prepare for<select id="target"><option value="generic">Any AI assistant</option><option value="chatgpt">ChatGPT</option><option value="claude">Claude</option><option value="gemini">Gemini</option></select></label>
       <button id="build-pack" class="secondary" type="button">Generate context pack</button>
       <div id="pack-result" hidden><label>Ready to copy<textarea id="pack-content" rows="8" readonly></textarea></label><button id="copy-pack" class="secondary" type="button">Copy context pack</button></div>
     </section>
-    <footer>Nothing is captured or uploaded without your action.</footer>
+    <footer>Nothing is captured or uploaded without your action. You approve every source and every capture.</footer>
   </main>
   <script src="popup.js"></script>
 </body>

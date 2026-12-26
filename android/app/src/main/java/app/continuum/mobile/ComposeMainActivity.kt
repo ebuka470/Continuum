@@ -622,7 +622,7 @@ private fun ContinuumTheme(dark: Boolean, content: @Composable () -> Unit) {
     bodyMedium = MaterialTheme.typography.bodyMedium.copy(fontFamily = FlowTypography.family, fontSize = FlowTypography.supportingSize, lineHeight = FlowTypography.supportingLineHeight),
     labelSmall = MaterialTheme.typography.labelSmall.copy(fontFamily = FlowTypography.family, fontSize = FlowTypography.labelSize, letterSpacing = 0.35.sp, fontWeight = FontWeight.Medium)
   )
-  MaterialTheme(colorScheme = if (dark) DarkScheme else LightScheme, typography = typography, content = content)
+  MaterialTheme(colorScheme = if (dark) DarkScheme else LightScheme, typography = typography, shapes = Shapes(small = RoundedCornerShape(12.dp), medium = RoundedCornerShape(18.dp), large = RoundedCornerShape(26.dp)), content = content)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -643,6 +643,18 @@ private fun ContinuumRoot(
   var newTitle by remember { mutableStateOf("") }
   var newDetail by remember { mutableStateOf("") }
   var reviewItem by remember { mutableStateOf<RecordItem?>(null) }
+  var rejectItem by remember { mutableStateOf<RecordItem?>(null) }
+
+  if (rejectItem != null) {
+    val candidate = rejectItem!!
+    AlertDialog(
+      onDismissRequest = { rejectItem = null },
+      title = { Text("Reject this suggestion?") },
+      text = { Text("This removes the suggestion from the pending review queue. It will not become a confirmed project decision.") },
+      confirmButton = { TextButton(onClick = { onDismissCandidate(candidate); rejectItem = null; reviewItem = null }) { Text("Reject suggestion") } },
+      dismissButton = { TextButton(onClick = { rejectItem = null }) { Text("Go back") } }
+    )
+  }
 
   if (state.captureConfirm) AlertDialog(
     onDismissRequest = { onState(state.copy(captureConfirm = false)) },
@@ -652,7 +664,7 @@ private fun ContinuumRoot(
     dismissButton = { TextButton(onClick = { onState(state.copy(captureConfirm = false)) }) { Text("Cancel") } }
   )
 
-  if (state.workspaceSheet) ModalBottomSheet(onDismissRequest = { onState(state.copy(workspaceSheet = false)) }) {
+  if (state.workspaceSheet) ModalBottomSheet(onDismissRequest = { onState(state.copy(workspaceSheet = false)) }, shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp), containerColor = MaterialTheme.colorScheme.surface) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 30.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
       Eyebrow("YOUR WORKSPACES")
       Text("Switch workspace", style = MaterialTheme.typography.headlineMedium)
@@ -671,19 +683,20 @@ private fun ContinuumRoot(
     }
   }
 
-  if (state.newItemSheet) ModalBottomSheet(onDismissRequest = { onState(state.copy(newItemSheet = false)) }) {
+  if (state.newItemSheet) ModalBottomSheet(onDismissRequest = { onState(state.copy(newItemSheet = false)) }, shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp), containerColor = MaterialTheme.colorScheme.surface) {
     Column(Modifier.fillMaxWidth().imePadding().padding(24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
       Eyebrow("ADD TO PROJECT MEMORY")
       Text("Propose a decision", style = MaterialTheme.typography.headlineMedium)
-      OutlinedTextField(newTitle, { newTitle = it }, label = { Text("Decision title") }, modifier = Modifier.fillMaxWidth())
+      OutlinedTextField(newTitle, { newTitle = it }, label = { Text("Decision title") }, singleLine = true, modifier = Modifier.fillMaxWidth())
       OutlinedTextField(newDetail, { newDetail = it }, label = { Text("Context (optional)") }, modifier = Modifier.fillMaxWidth(), minLines = 3)
       Text("New items are proposed first. They do not become confirmed without an explicit confirmation flow.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-      Button(onClick = { if (newTitle.isNotBlank()) { onCreateDecision(newTitle, newDetail); newTitle = ""; newDetail = "" } }, modifier = Modifier.fillMaxWidth()) { Text("Save as proposed") }
+      Button(onClick = { onCreateDecision(newTitle.trim(), newDetail); newTitle = ""; newDetail = "" }, enabled = !state.busy && newTitle.isNotBlank(), modifier = Modifier.fillMaxWidth()) { if (state.busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else Text("Save as proposed") }
+      TextButton(onClick = { newTitle = ""; newDetail = ""; onState(state.copy(newItemSheet = false)) }, enabled = !state.busy, modifier = Modifier.fillMaxWidth()) { Text("Cancel") }
       Spacer(Modifier.height(12.dp))
     }
   }
 
-  if (reviewItem != null) ModalBottomSheet(onDismissRequest = { reviewItem = null }) {
+  if (reviewItem != null) ModalBottomSheet(onDismissRequest = { reviewItem = null }, shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp), containerColor = MaterialTheme.colorScheme.surface) {
     val item = reviewItem!!
     Column(Modifier.fillMaxWidth().padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
       StatusPill("PENDING REVIEW", Semantic.Pending)
@@ -691,10 +704,10 @@ private fun ContinuumRoot(
       Text(item.detail.ifBlank { "No additional description was provided." }, style = MaterialTheme.typography.bodyLarge)
       Text("This action creates a proposed decision. It does not lock or confirm the rule.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
       if (item.status == "reject") {
-        OutlinedButton(onClick = { onDismissCandidate(item); reviewItem = null }, modifier = Modifier.fillMaxWidth()) { Text("Reject suggestion") }
+        OutlinedButton(onClick = { rejectItem = item }, modifier = Modifier.fillMaxWidth()) { Text("Reject suggestion") }
       } else {
         Button(onClick = { onAcceptCandidate(item); reviewItem = null }, modifier = Modifier.fillMaxWidth()) { Text("Accept as proposed decision") }
-        OutlinedButton(onClick = { onDismissCandidate(item); reviewItem = null }, modifier = Modifier.fillMaxWidth()) { Text("Reject suggestion") }
+        OutlinedButton(onClick = { rejectItem = item }, modifier = Modifier.fillMaxWidth()) { Text("Reject suggestion") }
       }
       Spacer(Modifier.height(12.dp))
     }
@@ -704,7 +717,7 @@ private fun ContinuumRoot(
     containerColor = MaterialTheme.colorScheme.background,
     contentWindowInsets = WindowInsets.safeDrawing,
     bottomBar = {
-      if (state.stage == EntryStage.APP) NavigationBar(containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 0.dp) {
+      if (state.stage == EntryStage.APP) NavigationBar(containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 2.dp, windowInsets = WindowInsets.navigationBars) {
         Destination.entries.forEach { destination ->
           val selected = state.destination == destination
           NavigationBarItem(
@@ -845,41 +858,60 @@ private fun OnboardingScreen(state: UiState, onState: (UiState) -> Unit) {
 private fun AuthScreen(state: UiState, onState: (UiState) -> Unit, onSignIn: suspend () -> Unit, onSignUp: suspend () -> Unit, onRecoverPassword: suspend () -> Unit) {
   val scope = rememberCoroutineScope()
   var passwordVisible by remember { mutableStateOf(false) }
-  Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+  Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(horizontal = 24.dp, vertical = 28.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
     ContinuumBrandLockup()
-    Eyebrow("YOUR PROJECT MEMORY")
-    AnimatedContent(targetState = state.authMode, label = "auth-mode") { mode -> Text(if (mode == "signup") "Create your account." else "Welcome back.", style = MaterialTheme.typography.displaySmall) }
-    Text("One place for the context that should travel with your work.", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    if (state.authMode == "signup") OutlinedTextField(state.fullName, { onState(state.copy(fullName = it)) }, label = { Text("Full name (optional)") }, singleLine = true, leadingIcon = { Icon(Icons.Outlined.PersonOutline, null) }, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next), modifier = Modifier.fillMaxWidth())
-    OutlinedTextField(state.email, { onState(state.copy(email = it)) }, label = { Text("Email address") }, singleLine = true, leadingIcon = { Icon(Icons.Outlined.MailOutline, null) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next), modifier = Modifier.fillMaxWidth())
-    OutlinedTextField(state.password, { onState(state.copy(password = it)) }, label = { Text("Password") }, singleLine = true, leadingIcon = { Icon(Icons.Outlined.Lock, null) }, trailingIcon = { IconButton(onClick = { passwordVisible = !passwordVisible }) { Icon(if (passwordVisible) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility, if (passwordVisible) "Hide password" else "Show password") } }, visualTransformation = if (passwordVisible) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done), modifier = Modifier.fillMaxWidth())
-    if (state.authMode == "signin") Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { TextButton(onClick = { scope.launch { onRecoverPassword() } }, enabled = !state.busy && state.email.contains("@")) { Text("Forgot password?") } }
-    Button(onClick = { scope.launch { if (state.authMode == "signup") onSignUp() else onSignIn() } }, enabled = !state.busy && state.email.contains("@") && state.password.length >= 8, modifier = Modifier.fillMaxWidth().height(54.dp)) {
-      Text(if (state.authMode == "signup") "Create account" else "Sign in")
+    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+      Eyebrow("YOUR PROJECT MEMORY")
+      AnimatedContent(targetState = state.authMode, label = "auth-mode") { mode ->
+        Text(if (mode == "signup") "Create your account." else "Welcome back.", style = MaterialTheme.typography.displaySmall)
+      }
+      Text("One place for the context that should travel with your work.", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
-    TextButton(onClick = { onState(state.copy(authMode = if (state.authMode == "signup") "signin" else "signup", status = "")) }, modifier = Modifier.fillMaxWidth()) {
-      Text(if (state.authMode == "signup") "Already have an account? Sign in" else "New to Continuum? Create an account")
+    FlowCard {
+      Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(if (state.authMode == "signup") "Create account" else "Sign in", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+        StatusPill("PRIVATE BY DESIGN", Semantic.Confirmed)
+      }
+      if (state.authMode == "signup") OutlinedTextField(state.fullName, { onState(state.copy(fullName = it)) }, label = { Text("Full name (optional)") }, singleLine = true, leadingIcon = { Icon(Icons.Outlined.PersonOutline, null) }, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next), modifier = Modifier.fillMaxWidth())
+      OutlinedTextField(state.email, { onState(state.copy(email = it)) }, label = { Text("Email address") }, singleLine = true, leadingIcon = { Icon(Icons.Outlined.MailOutline, null) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next), modifier = Modifier.fillMaxWidth())
+      OutlinedTextField(state.password, { onState(state.copy(password = it)) }, label = { Text("Password") }, singleLine = true, leadingIcon = { Icon(Icons.Outlined.Lock, null) }, trailingIcon = { IconButton(onClick = { passwordVisible = !passwordVisible }) { Icon(if (passwordVisible) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility, if (passwordVisible) "Hide password" else "Show password") } }, visualTransformation = if (passwordVisible) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done), modifier = Modifier.fillMaxWidth())
+      if (state.authMode == "signin") Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+        TextButton(onClick = { scope.launch { onRecoverPassword() } }, enabled = !state.busy && state.email.contains("@")) { Text("Forgot password?") }
+      }
+      Button(onClick = { scope.launch { if (state.authMode == "signup") onSignUp() else onSignIn() } }, enabled = !state.busy && state.email.contains("@") && state.password.length >= 8, modifier = Modifier.fillMaxWidth().height(54.dp)) {
+        if (state.busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else Text(if (state.authMode == "signup") "Create account" else "Sign in")
+      }
+      TextButton(onClick = { onState(state.copy(authMode = if (state.authMode == "signup") "signin" else "signup", status = "")) }, modifier = Modifier.fillMaxWidth()) {
+        Text(if (state.authMode == "signup") "Already have an account? Sign in" else "New to Continuum? Create an account")
+      }
+      if (state.status.isNotBlank()) StatusMessage(state.status)
     }
-    if (state.status.isNotBlank()) StatusMessage(state.status)
-    Spacer(Modifier.height(8.dp))
     Text("Your AI destination choices are handoff preferences only. Continuum does not connect to or sign in to those services.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
   }
 }
-
 @Composable
 private fun WorkspaceSetupScreen(state: UiState, onState: (UiState) -> Unit, onCreateWorkspace: suspend () -> Unit) {
   val scope = rememberCoroutineScope()
-  Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-    Eyebrow("FIRST WORKSPACE")
-    Text("Give your project a home.", style = MaterialTheme.typography.displaySmall)
-    Text("This is where confirmed decisions, constraints, rejected options and open questions will live.", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    OutlinedTextField(state.workspaceName, { onState(state.copy(workspaceName = it)) }, label = { Text("Workspace name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-    OutlinedTextField(state.workspaceDescription, { onState(state.copy(workspaceDescription = it)) }, label = { Text("What is this project about? (optional)") }, minLines = 3, modifier = Modifier.fillMaxWidth())
-    Button(onClick = { scope.launch { onCreateWorkspace() } }, enabled = !state.busy && state.workspaceName.isNotBlank(), modifier = Modifier.fillMaxWidth().height(54.dp)) { Text("Create workspace") }
-    if (state.status.isNotBlank()) StatusMessage(state.status)
+  Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(horizontal = 24.dp, vertical = 28.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+    ContinuumBrandLockup()
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+      Eyebrow("FIRST WORKSPACE")
+      Text("Give your project a home.", style = MaterialTheme.typography.displaySmall)
+      Text("This is where confirmed decisions, constraints, rejected options and open questions will live.", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    FlowCard {
+      Eyebrow("WORKSPACE SETUP")
+      Text("Start with the essentials.", style = MaterialTheme.typography.titleLarge)
+      OutlinedTextField(state.workspaceName, { onState(state.copy(workspaceName = it)) }, label = { Text("Workspace name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+      OutlinedTextField(state.workspaceDescription, { onState(state.copy(workspaceDescription = it)) }, label = { Text("What is this project about? (optional)") }, minLines = 3, modifier = Modifier.fillMaxWidth())
+      Text("You can add more structure and invite context later. Nothing is imported automatically.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      Button(onClick = { scope.launch { onCreateWorkspace() } }, enabled = !state.busy && state.workspaceName.isNotBlank(), modifier = Modifier.fillMaxWidth().height(54.dp)) {
+        if (state.busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else Text("Create workspace")
+      }
+      if (state.status.isNotBlank()) StatusMessage(state.status)
+    }
   }
 }
-
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterialApi::class)
 @Composable
 private fun MainWorkspaceScreen(
@@ -964,9 +996,7 @@ private fun HomeScreen(
   val pending = state.candidates.size
   LazyColumn(contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
     item {
-      Eyebrow("PROJECT CONTINUITY  ·  STATE V${state.state.optJSONObject("workspace")?.optInt("state_version", 0) ?: 0}")
-      Text("Keep the thread.", style = MaterialTheme.typography.displaySmall)
-      Text("A clear view of what is known, what needs attention, and what comes next.", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      FlowPageHeader("PROJECT CONTINUITY  ·  STATE V${state.state.optJSONObject("workspace")?.optInt("state_version", 0) ?: 0}", "Keep the thread.", "A clear view of what is known, what needs attention, and what comes next.", "Workspace overview")
     }
     item {
       FlowCard {
@@ -1021,7 +1051,7 @@ private fun HomeScreen(
           if (alerts > 0) StatusPill("CHECK", Semantic.Drift)
         }
         Text("Review suggestions before they become part of confirmed project memory.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        OutlinedButton(onClick = onLoadCandidates, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Outlined.FactCheck, null); Spacer(Modifier.width(8.dp)); Text("Review project state") }
+        OutlinedButton(onClick = { onState(state.copy(destination = Destination.REVIEW)) }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Outlined.FactCheck, null); Spacer(Modifier.width(8.dp)); Text("Review project state") }
       } else {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceVariant).padding(14.dp)) {
           Icon(Icons.Outlined.CheckCircle, null, tint = MaterialTheme.colorScheme.secondary)
@@ -1096,9 +1126,8 @@ private fun MemoryScreen(state: UiState, onState: (UiState) -> Unit, onOpenNewIt
     }
   }
   Column(Modifier.fillMaxSize()) {
-    Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
-      Eyebrow("PROJECT MEMORY")
-      Text("What your project knows.", style = MaterialTheme.typography.headlineMedium)
+    Column(Modifier.padding(horizontal = 20.dp, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+      FlowPageHeader("PROJECT MEMORY", "What your project knows.", "Decisions, constraints, rejected paths and unanswered questions.", "A structured record, always under your control.")
       ScrollableTabRow(selectedTabIndex = state.memoryTab, edgePadding = 0.dp, containerColor = Color.Transparent) {
         tabs.forEachIndexed { index, label -> Tab(selected = state.memoryTab == index, onClick = { onState(state.copy(memoryTab = index)) }, text = { Text(label) }) }
       }
@@ -1110,7 +1139,7 @@ private fun MemoryScreen(state: UiState, onState: (UiState) -> Unit, onOpenNewIt
         Text("Nothing here yet", style = MaterialTheme.typography.titleLarge)
         Text("Your project records will appear here.", color = MaterialTheme.colorScheme.onSurfaceVariant)
       }
-    } else LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp)) {
+    } else LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
     if (state.memoryTab == 0 && state.history.isNotEmpty()) item {
       FlowCard {
         Eyebrow("DECISION HISTORY")
@@ -1149,7 +1178,40 @@ private fun MemoryScreen(state: UiState, onState: (UiState) -> Unit, onOpenNewIt
 private fun ReviewScreen(state: UiState, onReview: (RecordItem) -> Unit, onReload: () -> Unit, onResolveDrift: (String, String) -> Unit) {
   val alerts = state.state.optJSONArray("drift_alerts") ?: JSONArray()
   var compareAlert by remember { mutableStateOf<JSONObject?>(null) }
+  var approveAlert by remember { mutableStateOf<JSONObject?>(null) }
+  var keepAlert by remember { mutableStateOf<JSONObject?>(null) }
+  var dismissAlert by remember { mutableStateOf<JSONObject?>(null) }
   var selectedQueue by remember(alerts.length()) { mutableStateOf(if (alerts.length() > 0) 1 else 0) }
+  if (keepAlert != null) {
+    val alert = keepAlert!!
+    AlertDialog(
+      onDismissRequest = { keepAlert = null },
+      title = { Text("Keep the confirmed decision?") },
+      text = { Text("This records that you reviewed the possible conflict and want the existing confirmed decision to remain in effect.") },
+      confirmButton = { TextButton(onClick = { onResolveDrift(alert.optString("id"), "kept_existing"); keepAlert = null }) { Text("Keep existing") } },
+      dismissButton = { TextButton(onClick = { keepAlert = null }) { Text("Go back") } }
+    )
+  }
+  if (dismissAlert != null) {
+    val alert = dismissAlert!!
+    AlertDialog(
+      onDismissRequest = { dismissAlert = null },
+      title = { Text("Dismiss this conflict alert?") },
+      text = { Text("The alert will be marked as reviewed and dismissed. The underlying project records will remain unchanged.") },
+      confirmButton = { TextButton(onClick = { onResolveDrift(alert.optString("id"), "dismissed"); dismissAlert = null }) { Text("Dismiss alert") } },
+      dismissButton = { TextButton(onClick = { dismissAlert = null }) { Text("Go back") } }
+    )
+  }
+  if (approveAlert != null) {
+    val alert = approveAlert!!
+    AlertDialog(
+      onDismissRequest = { approveAlert = null },
+      title = { Text("Approve this proposed change?") },
+      text = { Text("This records your approval for the drift alert. Review the comparison first if you are unsure; the existing confirmed decision is not silently rewritten.") },
+      confirmButton = { TextButton(onClick = { onResolveDrift(alert.optString("id"), "approved_change"); approveAlert = null }) { Text("Approve change") } },
+      dismissButton = { TextButton(onClick = { approveAlert = null }) { Text("Go back") } }
+    )
+  }
   if (compareAlert != null) {
     val alert = compareAlert!!
     val decision = (0 until (state.state.optJSONArray("decisions")?.length() ?: 0))
@@ -1179,9 +1241,7 @@ private fun ReviewScreen(state: UiState, onReview: (RecordItem) -> Unit, onReloa
     verticalArrangement = Arrangement.spacedBy(12.dp)
   ) {
     item {
-      Eyebrow("HUMAN-IN-THE-LOOP")
-      Text("Your review queue.", style = MaterialTheme.typography.headlineMedium)
-      Text("Suggestions and possible conflicts stay separate until you decide what belongs in project memory.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      FlowPageHeader("HUMAN-IN-THE-LOOP", "Your review queue.", "Suggestions and possible conflicts stay separate until you decide what belongs in project memory.", "Nothing is confirmed by an AI suggestion alone.")
       SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
         SegmentedButton(selected = selectedQueue == 0, onClick = { selectedQueue = 0 }, shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2)) { Text("Proposed (${state.candidates.size})") }
         SegmentedButton(selected = selectedQueue == 1, onClick = { selectedQueue = 1 }, shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2)) { Text("Drift Alerts (${alerts.length()})") }
@@ -1197,10 +1257,10 @@ private fun ReviewScreen(state: UiState, onReview: (RecordItem) -> Unit, onReloa
           Text(alert.optString("title", "Possible conflict"), style = MaterialTheme.typography.titleLarge)
           Text(alert.optString("explanation"), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
           Text("This is a review signal. It does not change confirmed project memory.", style = MaterialTheme.typography.bodySmall)
-          OutlinedButton(onClick = { onResolveDrift(alert.optString("id"), "kept_existing") }, modifier = Modifier.fillMaxWidth()) { Text("Keep existing") }
-          Button(onClick = { onResolveDrift(alert.optString("id"), "approved_change") }, modifier = Modifier.fillMaxWidth()) { Text("Approve change") }
+          OutlinedButton(onClick = { keepAlert = alert }, modifier = Modifier.fillMaxWidth()) { Text("Keep existing") }
+          Button(onClick = { approveAlert = alert }, modifier = Modifier.fillMaxWidth()) { Text("Approve change") }
           TextButton(onClick = { compareAlert = alert }, modifier = Modifier.fillMaxWidth()) { Text("Compare") }
-              TextButton(onClick = { onResolveDrift(alert.optString("id"), "dismissed") }, modifier = Modifier.fillMaxWidth()) { Text("Dismiss") }
+              TextButton(onClick = { dismissAlert = alert }, modifier = Modifier.fillMaxWidth()) { Text("Dismiss") }
         }
       }
     }
@@ -1238,8 +1298,19 @@ private fun ReviewScreen(state: UiState, onReview: (RecordItem) -> Unit, onReloa
 
 @Composable
 private fun ConnectionsScreen(state: UiState, onSignOut: () -> Unit, onRefresh: () -> Unit, onConnectProvider: (String) -> Unit, onLoadCatalog: (String) -> Unit, onApproveSource: (SourceChoice) -> Unit, onToggleSource: (String, Boolean) -> Unit, onRemoveSource: (String) -> Unit, onInstallGithubApp: () -> Unit) {
+  var sourceToRemove by remember { mutableStateOf<RecordItem?>(null) }
+  if (sourceToRemove != null) {
+    val source = sourceToRemove!!
+    AlertDialog(
+      onDismissRequest = { sourceToRemove = null },
+      title = { Text("Remove approved source?") },
+      text = { Text("Continuum will stop syncing ${source.title}. Existing project records created from earlier syncs remain in your workspace.") },
+      confirmButton = { TextButton(onClick = { onRemoveSource(source.id); sourceToRemove = null }) { Text("Remove source") } },
+      dismissButton = { TextButton(onClick = { sourceToRemove = null }) { Text("Keep source") } }
+    )
+  }
   LazyColumn(contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-    item { Eyebrow("ACCOUNTS & SOURCES"); Text("Connected with intention.", style = MaterialTheme.typography.headlineMedium); Text("Connect Google or GitHub, then approve only the files or repositories Continuum may read.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant); OutlinedButton(onClick = onRefresh, enabled = !state.busy, modifier = Modifier.fillMaxWidth()) { Text("Refresh connections") } }
+    item { FlowPageHeader("ACCOUNTS & SOURCES", "Connected with intention.", "Connect Google or GitHub, then approve only the files or repositories Continuum may read.", "Authorization and source approval are separate."); OutlinedButton(onClick = onRefresh, enabled = !state.busy, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Outlined.Refresh, null); Spacer(Modifier.width(8.dp)); Text("Refresh connections") } }
     item { FlowCard {
       Eyebrow("PROVIDER ACCOUNTS")
       listOf("google" to "Google", "github" to "GitHub").forEach { (key, label) ->
@@ -1252,7 +1323,7 @@ private fun ConnectionsScreen(state: UiState, onSignOut: () -> Unit, onRefresh: 
     item { FlowCard { Eyebrow("GITHUB PRIVATE REPOSITORIES"); Text("Install the Continuum GitHub App", style = MaterialTheme.typography.titleMedium); Text("The GitHub App separately grants repository access, limited to repositories you select during installation.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant); OutlinedButton(onClick = onInstallGithubApp, enabled = !state.busy && state.providerConnections.any { it.id == "github" }, modifier = Modifier.fillMaxWidth()) { Text("Install / manage GitHub App") } } }
     item { FlowCard { Eyebrow("CHOOSE WHAT CONTINUUM CAN READ"); Text("Google Drive", style = MaterialTheme.typography.titleMedium); Text("Browse Drive files after connecting Google. Only selected supported text files and Google Docs are synced.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant); OutlinedButton(onClick = { onLoadCatalog("google") }, enabled = !state.busy && state.providerConnections.any { it.id == "google" }, modifier = Modifier.fillMaxWidth()) { Text("Browse Google Drive") }; HorizontalDivider(); Text("GitHub repositories", style = MaterialTheme.typography.titleMedium); Text("Browse repositories available to your account or GitHub App installation.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant); OutlinedButton(onClick = { onLoadCatalog("github") }, enabled = !state.busy && state.providerConnections.any { it.id == "github" }, modifier = Modifier.fillMaxWidth()) { Text("Browse GitHub repositories") } } }
     if (state.sourceCatalog.isNotEmpty()) item { FlowCard { Eyebrow("AVAILABLE ${state.catalogProvider.uppercase()} SOURCES"); state.sourceCatalog.forEach { source -> Row(verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text(source.name, style = MaterialTheme.typography.titleSmall); Text(source.id, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis) }; Button(onClick = { onApproveSource(source) }, enabled = !state.busy) { Text("Approve & sync") } }; HorizontalDivider() } } }
-    item { FlowCard { Eyebrow("APPROVED SOURCES"); if (state.approvedSources.isEmpty()) Text("No sources approved yet.", color = MaterialTheme.colorScheme.onSurfaceVariant); state.approvedSources.forEach { source -> Text(source.title, style = MaterialTheme.typography.titleMedium); Text(source.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant); Text(source.metadata, style = MaterialTheme.typography.labelSmall); Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { OutlinedButton(onClick = { onToggleSource(source.id, source.status != "ACTIVE") }, enabled = !state.busy, modifier = Modifier.weight(1f)) { Text(if (source.status == "ACTIVE") "Pause" else "Resume") }; TextButton(onClick = { onRemoveSource(source.id) }, enabled = !state.busy) { Text("Remove") } }; HorizontalDivider() } } }
+    item { FlowCard { Eyebrow("APPROVED SOURCES"); if (state.approvedSources.isEmpty()) Text("No sources approved yet.", color = MaterialTheme.colorScheme.onSurfaceVariant); state.approvedSources.forEach { source -> Text(source.title, style = MaterialTheme.typography.titleMedium); Text(source.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant); Text(source.metadata, style = MaterialTheme.typography.labelSmall); Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { OutlinedButton(onClick = { onToggleSource(source.id, source.status != "ACTIVE") }, enabled = !state.busy, modifier = Modifier.weight(1f)) { Text(if (source.status == "ACTIVE") "Pause" else "Resume") }; TextButton(onClick = { sourceToRemove = source }, enabled = !state.busy) { Text("Remove") } }; HorizontalDivider() } } }
     item { FlowCard { Eyebrow("YOUR DEVICES"); if (state.devices.isEmpty()) Text("No registered devices found.", color = MaterialTheme.colorScheme.onSurfaceVariant); state.devices.forEach { device -> Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Outlined.Devices, null, tint = MaterialTheme.colorScheme.primary); Spacer(Modifier.width(12.dp)); Column { Text(device.title, style = MaterialTheme.typography.titleMedium); Text(device.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } }; HorizontalDivider() } } }
     item { ConnectionRow("Android Share", "AVAILABLE", "Share selected text to Continuum. Review it before approving.", Icons.AutoMirrored.Outlined.Send) }
     item { ConnectionRow("Background sync", "APPROVED SOURCES ONLY", "Only sources you approved can be synced. Pause or remove each source at any time.", Icons.Outlined.Shield) }
@@ -1292,14 +1363,31 @@ private fun MetricCard(label: String, value: String, detail: String, modifier: M
 }
 
 @Composable
+private fun FlowPageHeader(kicker: String, title: String, description: String, footnote: String) {
+  Column(Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+    Eyebrow(kicker)
+    Text(title, style = MaterialTheme.typography.displaySmall, color = MaterialTheme.colorScheme.onBackground)
+    Text(description, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Surface(color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = .55f), shape = RoundedCornerShape(10.dp)) {
+      Row(Modifier.padding(horizontal = 11.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(6.dp).clip(CircleShape).background(MaterialTheme.colorScheme.secondary))
+        Spacer(Modifier.width(8.dp))
+        Text(footnote, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      }
+    }
+  }
+}
+
+@Composable
 private fun FlowCard(content: @Composable ColumnScope.() -> Unit) {
   Surface(
-    shape = RoundedCornerShape(FlowDimensions.radiusLarge),
+    shape = RoundedCornerShape(22.dp),
     color = MaterialTheme.colorScheme.surface,
     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    shadowElevation = 1.dp,
     tonalElevation = 0.dp,
     modifier = Modifier.fillMaxWidth()
-  ) { Column(Modifier.padding(FlowDimensions.cardPadding), verticalArrangement = Arrangement.spacedBy(FlowDimensions.cardGap), content = content) }
+  ) { Column(Modifier.padding(18.dp).animateContentSize(spring()), verticalArrangement = Arrangement.spacedBy(14.dp), content = content) }
 }
 
 @Composable
