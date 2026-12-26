@@ -151,7 +151,6 @@ export async function providerConnectionRoutes(app: FastifyInstance) {
     authorize.searchParams.set('redirect_uri', redirectUri);
     authorize.searchParams.set('response_type', 'code');
     authorize.searchParams.set('scope', settings.scopes.join(' '));
-    authorize.searchParams.set('state', state);
     authorize.searchParams.set('code_challenge', challenge);
     authorize.searchParams.set('code_challenge_method', 'S256');
     if (provider === 'google') {
@@ -165,7 +164,7 @@ export async function providerConnectionRoutes(app: FastifyInstance) {
   app.get('/api/connections/oauth/callback', async (request, reply) => {
     const query = request.query as { state?: string; code?: string; error?: string };
     const saved = query.state ? open(query.state) : null;
-    if (!saved || saved.state !== query.state || saved.expiresAt < Date.now()) {
+    if (!saved || saved.expiresAt < Date.now()) {
       return redirect(reply, frontendResult(saved?.provider || 'google', 'error', 'invalid_or_expired_state'));
     }
     if (query.error || !query.code) {
