@@ -9,7 +9,11 @@ This is the first local-development foundation for the Continuum browser compani
 - Refreshes an expired access token automatically during the active browser session; if the refresh token expires or is revoked, sign in again.
 - Lists the signed-in user's accessible workspaces through the authenticated Continuum API.
 - Registers the extension as a connected device and updates its last-seen timestamp when the extension opens.
-- Reads selected page text only after the user presses **Capture selected text**.
+- Opens in Chrome’s side panel (Chrome 116 or later) from the toolbar icon.
+- Reads selected page text only after the user presses **Capture selected text** or chooses **Send to Continuum** from the right-click menu.
+- Detects ChatGPT, Claude and Gemini from the page address, and records that address (without query or fragment). It is shown before saving and can be removed.
+- Keeps drafts and the latest context pack until sign-out or browser close, and remembers the chosen workspace.
+- Formats context packs the same way as the web dashboard.
 - Shows the captured text for review and requires a second explicit confirmation before upload.
 - Sends consented text to `POST /api/ingest`; the API stores a content hash and structured candidates, not the raw text.
 - Lists pending decision candidates for the selected workspace.
