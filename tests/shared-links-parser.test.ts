@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { inspectSharedLinkUrl, parseSharedConversation } from './shared-links.js';
+import { inspectSharedLinkUrl, parseSharedConversation } from '../src/services/shared-links.js';
 
 describe('shared conversation importer', () => {
   it('accepts only supported public share URL paths', () => {
