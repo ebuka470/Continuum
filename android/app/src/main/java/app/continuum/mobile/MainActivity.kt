@@ -83,7 +83,7 @@ class MainActivity : Activity() {
     val scroll = ScrollView(this).apply { overScrollMode = View.OVER_SCROLL_NEVER; clipToPadding = false }
     root = LinearLayout(this).apply {
       orientation = LinearLayout.VERTICAL
-      setPadding(22, 22, 22, 28)
+      setPadding(dp(22), dp(22), dp(22), dp(28))
       setBackgroundColor(bgColor())
     }
     scroll.addView(root)
@@ -91,7 +91,7 @@ class MainActivity : Activity() {
     navBar = LinearLayout(this).apply {
       orientation = LinearLayout.HORIZONTAL
       visibility = android.view.View.GONE
-      setPadding(8, 8, 8, 8)
+      setPadding(dp(8), dp(8), dp(8), dp(8))
       background = rounded(surfaceColor(), 22)
       elevation = 8f
     }
@@ -100,10 +100,10 @@ class MainActivity : Activity() {
     handoffTab = navTab("↗", "Handoff") { showSection("handoff") }
     connectionsTab = navTab("⌘", "Connect") { showSection("connections") }
     listOf(homeTab, captureTab, handoffTab, connectionsTab).forEach {
-      navBar.addView(it, LinearLayout.LayoutParams(0, 58, 1f))
+      navBar.addView(it, LinearLayout.LayoutParams(0, dp(58), 1f))
     }
     val navWrap = LinearLayout(this).apply {
-      setPadding(16, 8, 16, 12)
+      setPadding(dp(16), dp(8), dp(16), dp(12))
       setBackgroundColor(bgColor())
       addView(navBar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
     }
@@ -124,7 +124,7 @@ class MainActivity : Activity() {
       gravity = android.view.Gravity.CENTER
       setTextColor(inkColor())
       background = rounded(surfaceColor(), 16)
-      setPadding(13, 8, 13, 8)
+      setPadding(dp(13), dp(8), dp(13), dp(8))
       contentDescription = "Toggle theme"
       setOnClickListener {
         val prefs = getSharedPreferences("continuum", Context.MODE_PRIVATE)
@@ -137,7 +137,7 @@ class MainActivity : Activity() {
     status = TextView(this).apply {
       textSize = 12.5f
       setTextColor(inkColor())
-      setPadding(15, 13, 15, 13)
+      setPadding(dp(15), dp(13), dp(15), dp(13))
       background = rounded(statusColor(), 16)
     }
     root.addView(status, matchWidth())
@@ -166,7 +166,7 @@ class MainActivity : Activity() {
       textSize = 23f
       typeface = Typeface.create("serif", Typeface.NORMAL)
       setTextColor(inkColor())
-      setPadding(0, 6, 0, 8)
+      setPadding(0, dp(6), 0, dp(8))
     })
     hero.addView(bodyText("Review new suggestions before they become part of your shared project memory."))
     addButton(hero, "Review pending suggestions", ::loadCandidates)
@@ -226,7 +226,7 @@ class MainActivity : Activity() {
 
   private fun card() = LinearLayout(this).apply {
     orientation = LinearLayout.VERTICAL
-    setPadding(17, 16, 17, 16)
+    setPadding(dp(17), dp(16), dp(17), dp(16))
     background = rounded(surfaceColor(), 22)
   }
 
@@ -251,11 +251,11 @@ class MainActivity : Activity() {
     item.addView(TextView(this).apply {
       text = glyph; textSize = 20f; gravity = android.view.Gravity.CENTER
       setTextColor(0xFF96533F.toInt()); background = rounded(insetColor(), 14)
-      setPadding(12, 10, 12, 10)
-    }, LinearLayout.LayoutParams(44, 44))
-    val copy = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(12, 0, 0, 0) }
+      setPadding(dp(12), dp(10), dp(12), dp(10))
+    }, LinearLayout.LayoutParams(dp(44), dp(44)))
+    val copy = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), 0, 0, 0) }
     copy.addView(TextView(this).apply { text = title; textSize = 14f; setTypeface(null, Typeface.BOLD); setTextColor(inkColor()) })
-    copy.addView(TextView(this).apply { text = state.uppercase(); textSize = 9.5f; setTextColor(sageColor()); setTypeface(null, Typeface.BOLD); setPadding(0, 3, 0, 4) })
+    copy.addView(TextView(this).apply { text = state.uppercase(); textSize = 9.5f; setTextColor(sageColor()); setTypeface(null, Typeface.BOLD); setPadding(0, dp(3), 0, dp(4)) })
     copy.addView(bodyText(detail))
     item.addView(copy, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
     parent.addView(item, cardParams())
@@ -543,7 +543,7 @@ class MainActivity : Activity() {
     text = "$glyph\n$title"
     textSize = 10.5f
     gravity = android.view.Gravity.CENTER
-    setPadding(4, 7, 4, 7)
+    setPadding(dp(4), dp(7), dp(4), dp(7))
     setTextColor(mutedColor())
     setOnClickListener {
       animate().scaleX(0.97f).scaleY(0.97f).setDuration(80).withEndAction {
@@ -594,6 +594,8 @@ class MainActivity : Activity() {
   private fun hintColor() = if (darkMode) 0xFF96958C.toInt() else 0xFF858176.toInt()
   private fun sageColor() = if (darkMode) 0xFFA0B099.toInt() else 0xFF647767.toInt()
 
+  private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
   private fun rounded(color: Int, radiusDp: Int): GradientDrawable =
     GradientDrawable().apply { setColor(color); cornerRadius = radiusDp * resources.displayMetrics.density }
 
@@ -609,7 +611,7 @@ class MainActivity : Activity() {
   private fun label(value: String) = TextView(this).apply {
     text = value; textSize = 10.5f; letterSpacing = 0.1f
     setTypeface(null, Typeface.BOLD); setTextColor(sageColor())
-    setPadding(0, 8, 0, 5)
+    setPadding(0, dp(8), 0, dp(5))
   }
 
   private fun edit(hintText: String) = EditText(this).apply {
