@@ -26,6 +26,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -67,6 +68,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -582,6 +586,31 @@ private class ContinuumApi {
   }
 }
 
+
+@Composable
+private fun ContinuumBrandLockup(modifier: Modifier = Modifier) {
+  Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    ContinuumMark()
+    Text("Continuum", style = MaterialTheme.typography.titleLarge.copy(fontFamily = FlowTypography.family, fontWeight = FontWeight.Bold, letterSpacing = (-0.45).sp))
+  }
+}
+
+@Composable
+private fun ContinuumMark() {
+  Box(
+    Modifier.size(40.dp).clip(RoundedCornerShape(12.dp))
+      .background(Brush.linearGradient(listOf(FlowColors.blue, FlowColors.teal))),
+    contentAlignment = Alignment.Center
+  ) {
+    Canvas(Modifier.size(27.dp)) {
+      drawArc(Color.White, 48f, 264f, false, style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round))
+      drawLine(Color.White, androidx.compose.ui.geometry.Offset(size.width * .69f, size.height * .23f), androidx.compose.ui.geometry.Offset(size.width * .48f, size.height * .23f), strokeWidth = 3.dp.toPx(), cap = StrokeCap.Round)
+      drawLine(Color.White, androidx.compose.ui.geometry.Offset(size.width * .69f, size.height * .23f), androidx.compose.ui.geometry.Offset(size.width * .69f, size.height * .44f), strokeWidth = 3.dp.toPx(), cap = StrokeCap.Round)
+      drawCircle(FlowColors.teal, radius = 2.2.dp.toPx(), center = androidx.compose.ui.geometry.Offset(size.width * .72f, size.height * .76f))
+    }
+  }
+}
+
 @Composable
 private fun ContinuumTheme(dark: Boolean, content: @Composable () -> Unit) {
   val typography = Typography(
@@ -743,7 +772,7 @@ private fun OnboardingScreen(state: UiState, onState: (UiState) -> Unit) {
   )
   Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(horizontal = 24.dp).padding(top = 34.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-      Text("continuum", style = MaterialTheme.typography.headlineMedium.copy(fontFamily = FontFamily.Serif), modifier = Modifier.weight(1f))
+      ContinuumBrandLockup(Modifier.weight(1f))
       Text("PRIVATE BY DESIGN", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -817,7 +846,7 @@ private fun AuthScreen(state: UiState, onState: (UiState) -> Unit, onSignIn: sus
   val scope = rememberCoroutineScope()
   var passwordVisible by remember { mutableStateOf(false) }
   Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-    Text("continuum", style = MaterialTheme.typography.headlineMedium.copy(fontFamily = FontFamily.Serif))
+    ContinuumBrandLockup()
     Eyebrow("YOUR PROJECT MEMORY")
     AnimatedContent(targetState = state.authMode, label = "auth-mode") { mode -> Text(if (mode == "signup") "Create your account." else "Welcome back.", style = MaterialTheme.typography.displaySmall) }
     Text("One place for the context that should travel with your work.", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
