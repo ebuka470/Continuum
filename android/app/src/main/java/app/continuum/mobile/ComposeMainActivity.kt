@@ -410,6 +410,14 @@ private fun ContinuumRoot(
   var newDetail by remember { mutableStateOf("") }
   var reviewItem by remember { mutableStateOf<RecordItem?>(null) }
 
+  if (state.captureConfirm) AlertDialog(
+    onDismissRequest = { onState(state.copy(captureConfirm = false)) },
+    title = { Text("Approve this capture?") },
+    text = { Text("Only the text shown in the capture field will be sent to Continuum for extraction. The configured extraction provider processes it to identify candidates. Continuum stores structured results and a content hash, not the raw capture. Do not submit passwords or secrets.") },
+    confirmButton = { TextButton(onClick = { onApproveCapture() }) { Text("Approve and sync") } },
+    dismissButton = { TextButton(onClick = { onState(state.copy(captureConfirm = false)) }) { Text("Cancel") } }
+  )
+
   if (state.workspaceSheet) ModalBottomSheet(onDismissRequest = { onState(state.copy(workspaceSheet = false)) }) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 30.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
       Eyebrow("YOUR WORKSPACES")
@@ -604,7 +612,7 @@ private fun MainWorkspaceScreen(
 ) {
   val context = LocalContext.current
   val haptics = LocalHapticFeedback.current
-  Column(Modifier.fillMaxSize()) {
+  Column(Modifier.fillMaxSize().imePadding()) {
     CenterAlignedTopAppBar(
       title = {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -622,7 +630,7 @@ private fun MainWorkspaceScreen(
     AnimatedContent(targetState = state.destination, label = "main-destination", modifier = Modifier.weight(1f)) { destination ->
       when (destination) {
         Destination.HOME -> HomeScreen(state, onState, onRefresh, onLoadCandidates, onGeneratePack, onCopyPack, onApproveCapture)
-        Destination.MEMORY -> MemoryScreen(state, onOpenNewItem)
+        Destination.MEMORY -> MemoryScreen(state, onState, onOpenNewItem)
         Destination.REVIEW -> ReviewScreen(state, onReview, onLoadCandidates)
         Destination.CONNECT -> ConnectionsScreen(state, onSignOut)
       }
@@ -697,7 +705,7 @@ private fun HomeScreen(
         Text("Bring in one useful piece of context.", style = MaterialTheme.typography.titleLarge)
         OutlinedTextField(state.captureText, { onState(state.copy(captureText = it)) }, label = { Text("Paste or review shared text") }, minLines = 4, modifier = Modifier.fillMaxWidth())
         Text("Shared text is only prefilled. It is not uploaded until you approve it. Avoid passwords and authentication secrets.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Button(onClick = onApproveCapture, enabled = state.captureText.isNotBlank() && state.selectedWorkspaceId.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Approve and queue capture") }
+        Button(onClick = { onState(state.copy(captureConfirm = true)) }, enabled = state.captureText.isNotBlank() && state.selectedWorkspaceId.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Review approval") }
       }
     }
   }
@@ -706,7 +714,7 @@ private fun HomeScreen(
 private enum class Semantic { Confirmed, Pending, Constraint, Drift, Neutral }
 
 @Composable
-private fun MemoryScreen(state: UiState, onOpenNewItem: () -> Unit) {
+private fun MemoryScreen(state: UiState, onState: (UiState) -> Unit, onOpenNewItem: () -> Unit) {
   val tabs = listOf("Decisions", "Constraints", "Rejected", "Questions")
   val keys = listOf("decisions", "constraints", "rejected_options", "open_questions")
   val key = keys[state.memoryTab]
@@ -722,12 +730,7 @@ private fun MemoryScreen(state: UiState, onOpenNewItem: () -> Unit) {
       Eyebrow("PROJECT MEMORY")
       Text("What your project knows.", style = MaterialTheme.typography.headlineMedium)
       ScrollableTabRow(selectedTabIndex = state.memoryTab, edgePadding = 0.dp, containerColor = Color.Transparent) {
-        tabs.forEachIndexed { index, label -> Tab(selected = state.memoryTab == index, onClick = { /* controlled by parent below */ }, text = { Text(label) }) }
-      }
-      Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        tabs.forEachIndexed { index, label ->
-          FilterChip(selected = state.memoryTab == index, onClick = { /* state selection is exposed by the parent control */ }, label = { Text(label) })
-        }
+        tabs.forEachIndexed { index, label -> Tab(selected = state.memoryTab == index, onClick = { onState(state.copy(memoryTab = index)) }, text = { Text(label) }) }
       }
     }
     if (records.isEmpty()) Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
