@@ -20,6 +20,10 @@ create index if not exists connected_sources_workspace_idx on public.connected_s
 alter table public.connected_sources enable row level security;
 revoke all on table public.connected_sources from anon, authenticated;
 grant select,insert,update,delete on public.connected_sources to authenticated;
+drop policy if exists "Members can view their own connected sources" on public.connected_sources;
+drop policy if exists "Editors can add their own connected sources" on public.connected_sources;
+drop policy if exists "Editors can update their own connected sources" on public.connected_sources;
+drop policy if exists "Editors can delete their own connected sources" on public.connected_sources;
 create policy "Members can view their own connected sources" on public.connected_sources
   for select to authenticated using (user_id=(select auth.uid()) and (select private.is_workspace_member(workspace_id)));
 create policy "Editors can add their own connected sources" on public.connected_sources
