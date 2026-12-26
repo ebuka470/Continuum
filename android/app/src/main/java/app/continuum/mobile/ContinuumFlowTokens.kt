@@ -7,7 +7,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontFamily
 
 /**
- * Android adaptation of /design-system/tokens/*.json.
+ * Android adaptation of the shared design-system token JSON files.
  * Keep semantic values aligned with the shared web CSS custom properties.
  */
 internal object FlowColors {
