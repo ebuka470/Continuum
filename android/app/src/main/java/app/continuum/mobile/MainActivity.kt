@@ -47,6 +47,7 @@ class MainActivity : Activity() {
   private lateinit var email: EditText
   private lateinit var password: EditText
   private lateinit var workspacePicker: Spinner
+  private lateinit var contextGraph: LinearLayout
   private lateinit var capture: EditText
   private lateinit var task: EditText
   private lateinit var target: Spinner
@@ -180,6 +181,12 @@ class MainActivity : Activity() {
     workspaceCard.addView(label("CURRENT WORKSPACE"))
     workspacePicker = Spinner(this).apply { background = rounded(insetColor(), 12); setPadding(10, 8, 10, 8) }
     workspaceCard.addView(workspacePicker, matchWidth())
+    workspacePicker.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+      override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
+        if (accessToken != null) refreshContextGraph()
+      }
+      override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
+    }
     signedInPanel.addView(workspaceCard, matchWidth())
 
     homeSection = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -484,39 +491,6 @@ class MainActivity : Activity() {
     }
   }
 
-  private fun contextConstellation(): View {
-    val canvas = LinearLayout(this).apply {
-      orientation = LinearLayout.VERTICAL
-      setPadding(dp(13), dp(13), dp(13), dp(13))
-      background = rounded(if (darkMode) 0xFF18211C.toInt() else 0xFF252D27.toInt(), 14)
-    }
-    canvas.addView(TextView(this).apply {
-      text = "PROJECT CONTEXT  /  LIVE MAP"
-      textSize = 9f
-      letterSpacing = .14f
-      setTypeface(null, Typeface.BOLD)
-      setTextColor(if (darkMode) 0xFFA5B9A3.toInt() else 0xFFC5CDBD.toInt())
-      setPadding(0, 0, 0, dp(9))
-    })
-    val nodes = listOf(
-      "DECISIONS" to "Confirmed direction",
-      "CONSTRAINTS" to "What must remain true",
-      "OPEN QUESTIONS" to "What needs resolving"
-    )
-    nodes.forEachIndexed { index, pair ->
-      val line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL }
-      addViewDot(line, if (index == 0) 0xFFD09275.toInt() else 0xFFA5B9A3.toInt())
-      val copy = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(10), 0, 0, 0) }
-      copy.addView(TextView(this).apply { text = pair.first; textSize = 8.5f; letterSpacing = .12f; setTypeface(null, Typeface.BOLD); setTextColor(0xFFD8D9CF.toInt()) })
-      copy.addView(TextView(this).apply { text = pair.second; textSize = 12f; setTextColor(0xFFF3F0E7.toInt()) })
-      line.addView(copy, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-      line.addView(TextView(this).apply { text = "↗"; textSize = 15f; setTextColor(0xFFB6C1B3.toInt()) })
-      canvas.addView(line, matchWidth().apply { bottomMargin = dp(8) })
-      if (index < nodes.lastIndex) canvas.addView(View(this).apply { setBackgroundColor(0xFF59665A.toInt()) }, LinearLayout.LayoutParams(dp(1), dp(10)).apply { leftMargin = dp(8) })
-    }
-    return canvas
-  }
-
   private fun addViewDot(parent: LinearLayout, color: Int) {
     parent.addView(View(this).apply {
       background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(color) }
@@ -558,6 +532,151 @@ class MainActivity : Activity() {
     copy.addView(bodyText(detail))
     item.addView(copy, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
     parent.addView(item, cardParams())
+  }
+
+  private fun contextConstellation(): LinearLayout {
+    contextGraph = LinearLayout(this).apply {
+      orientation = LinearLayout.VERTICAL
+      setPadding(dp(14), dp(12), dp(14), dp(12))
+      background = rounded(if (darkMode) 0xFF202722.toInt() else 0xFFE9E5DC.toInt(), 18)
+    }
+    contextGraph.addView(label("LIVE WORKSPACE MAP"))
+    contextGraph.addView(bodyText("Loading the records that belong to this workspace…"))
+    return contextGraph
+  }
+
+  private fun refreshContextGraph() {
+    if (!::contextGraph.isInitialized) return
+    val workspaceId = selectedWorkspaceId()
+    val token = accessToken ?: return
+    if (workspaceId.isBlank()) {
+      renderContextGraph(null)
+      return
+    }
+    runNetwork {
+      val state = request("GET", "$apiBase/api/workspaces/$workspaceId/state", null, token)
+      runOnUiThread { renderContextGraph(state) }
+    }
+  }
+
+  private fun renderContextGraph(state: JSONObject?) {
+    if (!::contextGraph.isInitialized) return
+    contextGraph.removeAllViews()
+    if (state == null) {
+      contextGraph.addView(label("LIVE WORKSPACE MAP"))
+      contextGraph.addView(bodyText("Choose a workspace to see its current records."))
+      return
+    }
+
+    val workspace = state.optJSONObject("workspace") ?: JSONObject()
+    val workspaceName = workspace.optString("name", "Workspace")
+    val version = workspace.optInt("state_version", 0)
+    contextGraph.addView(label("LIVE WORKSPACE MAP  ·  STATE V$version"))
+    val hub = TextView(this).apply {
+      text = "◉   $workspaceName"
+      textSize = 16f
+      typeface = Typeface.create("serif", Typeface.BOLD)
+      setTextColor(inkColor())
+      setPadding(dp(13), dp(12), dp(13), dp(12))
+      background = rounded(surfaceColor(), 14)
+    }
+    contextGraph.addView(hub, matchWidth())
+
+    val groups = listOf(
+      Triple("Decisions", "decisions", "confirmed and proposed"),
+      Triple("Constraints", "constraints", "project boundaries"),
+      Triple("Open questions", "open_questions", "items awaiting resolution"),
+      Triple("Rejected options", "rejected_options", "alternatives kept for context"),
+      Triple("Implementation", "implementation_state", "work in progress"),
+      Triple("Drift alerts", "drift_alerts", "open conflicts to review")
+    )
+    groups.forEachIndexed { index, group ->
+      val items = state.optJSONArray(group.second) ?: JSONArray()
+      val node = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(12), dp(10), dp(12), dp(10))
+        background = rounded(surfaceColor(), 13)
+      }
+      val heading = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = android.view.Gravity.CENTER_VERTICAL
+      }
+      heading.addView(TextView(this).apply {
+        text = group.first
+        textSize = 13f
+        setTypeface(null, Typeface.BOLD)
+        setTextColor(inkColor())
+      }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+      heading.addView(TextView(this).apply {
+        text = items.length().toString()
+        textSize = 12f
+        setTypeface(null, Typeface.BOLD)
+        setTextColor(terracottaColor())
+        setPadding(dp(9), dp(4), dp(9), dp(4))
+        background = rounded(insetColor(), 10)
+      })
+      node.addView(heading)
+      node.addView(TextView(this).apply {
+        text = group.third
+        textSize = 10.5f
+        setTextColor(mutedColor())
+        setPadding(0, dp(3), 0, dp(5))
+      })
+      if (items.length() == 0) {
+        node.addView(TextView(this).apply {
+          text = "No records yet"
+          textSize = 11f
+          setTextColor(hintColor())
+        })
+      } else {
+        for (itemIndex in 0 until minOf(items.length(), 2)) {
+          val item = items.optJSONObject(itemIndex) ?: JSONObject()
+          val title = item.optString("title").ifBlank {
+            item.optString("question").ifBlank { item.optString("name", "Untitled record") }
+          }
+          val status = item.optString("status")
+          node.addView(TextView(this).apply {
+            text = "•  $title" + if (status.isBlank()) "" else "  ·  $status"
+            textSize = 11.5f
+            setTextColor(inkColor())
+            setPadding(0, dp(3), 0, dp(3))
+          })
+        }
+        if (items.length() > 2) {
+          node.addView(TextView(this).apply {
+            text = "+ \${items.length() - 2} more"
+            textSize = 10.5f
+            setTextColor(sageColor())
+            setPadding(0, dp(3), 0, 0)
+          })
+        }
+      }
+      val connector = TextView(this).apply {
+        text = if (index == groups.lastIndex) "└" else "│"
+        textSize = 13f
+        gravity = android.view.Gravity.CENTER
+        setTextColor(sageColor())
+        setPadding(0, dp(1), 0, dp(1))
+      }
+      contextGraph.addView(connector, matchWidth())
+      contextGraph.addView(node, matchWidth())
+    }
+    contextGraph.addView(TextView(this).apply {
+      text = "Each group is linked to this workspace. Relationships between individual records are shown only when the data model provides them."
+      textSize = 10f
+      setTextColor(mutedColor())
+      setPadding(0, dp(10), 0, 0)
+    })
+    val refresh = TextView(this).apply {
+      text = "Refresh live map  ↻"
+      textSize = 11.5f
+      setTextColor(terracottaColor())
+      setPadding(0, dp(10), 0, 0)
+      isClickable = true
+      isFocusable = true
+      setOnClickListener { refreshContextGraph() }
+    }
+    contextGraph.addView(refresh)
   }
 
   private fun restoreSession() {
