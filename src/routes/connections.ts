@@ -6,7 +6,7 @@ import { config } from '../config.js';
 import { authPreHandler } from '../plugins/auth.js';
 import { authenticateAccessToken } from '../lib/supabase.js';
 
-type Provider = 'google' | 'github' | 'microsoft';
+type Provider = 'google' | 'github';
 type OAuthState = {
   state: string;
   provider: Provider;
@@ -31,14 +31,8 @@ const providers: Record<Provider, {
     authorizeUrl: 'https://github.com/login/oauth/authorize', tokenUrl: 'https://github.com/login/oauth/access_token',
     scopes: ['read:user', 'user:email'], userUrl: 'https://api.github.com/user'
   },
-  microsoft: {
-    clientId: config.MICROSOFT_OAUTH_CLIENT_ID, clientSecret: config.MICROSOFT_OAUTH_CLIENT_SECRET,
-    authorizeUrl: 'https://login.microsoftonline.com/common/oauth2/v2.0/authorize',
-    tokenUrl: 'https://login.microsoftonline.com/common/oauth2/v2.0/token',
-    scopes: ['openid', 'profile', 'email', 'User.Read', 'offline_access'], userUrl: 'https://graph.microsoft.com/v1.0/me'
-  }
 };
-const providerSchema = z.enum(['google', 'github', 'microsoft']);
+const providerSchema = z.enum(['google', 'github']);
 const startSchema = z.object({ workspace_id: z.string().uuid() });
 const encryptionKey = () => createHash('sha256').update(config.IDEMPOTENCY_SECRET + ':provider-oauth-state:v1').digest();
 const tokenEncryptionKey = () => createHash('sha256').update(config.IDEMPOTENCY_SECRET + ':provider-token:v1').digest();
