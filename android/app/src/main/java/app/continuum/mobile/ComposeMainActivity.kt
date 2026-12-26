@@ -643,6 +643,18 @@ private fun ContinuumRoot(
   var newTitle by remember { mutableStateOf("") }
   var newDetail by remember { mutableStateOf("") }
   var reviewItem by remember { mutableStateOf<RecordItem?>(null) }
+  var rejectItem by remember { mutableStateOf<RecordItem?>(null) }
+
+  if (rejectItem != null) {
+    val candidate = rejectItem!!
+    AlertDialog(
+      onDismissRequest = { rejectItem = null },
+      title = { Text("Reject this suggestion?") },
+      text = { Text("This removes the suggestion from the pending review queue. It will not become a confirmed project decision.") },
+      confirmButton = { TextButton(onClick = { onDismissCandidate(candidate); rejectItem = null; reviewItem = null }) { Text("Reject suggestion") } },
+      dismissButton = { TextButton(onClick = { rejectItem = null }) { Text("Go back") } }
+    )
+  }
 
   if (state.captureConfirm) AlertDialog(
     onDismissRequest = { onState(state.copy(captureConfirm = false)) },
@@ -692,10 +704,10 @@ private fun ContinuumRoot(
       Text(item.detail.ifBlank { "No additional description was provided." }, style = MaterialTheme.typography.bodyLarge)
       Text("This action creates a proposed decision. It does not lock or confirm the rule.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
       if (item.status == "reject") {
-        OutlinedButton(onClick = { onDismissCandidate(item); reviewItem = null }, modifier = Modifier.fillMaxWidth()) { Text("Reject suggestion") }
+        OutlinedButton(onClick = { rejectItem = item }, modifier = Modifier.fillMaxWidth()) { Text("Reject suggestion") }
       } else {
         Button(onClick = { onAcceptCandidate(item); reviewItem = null }, modifier = Modifier.fillMaxWidth()) { Text("Accept as proposed decision") }
-        OutlinedButton(onClick = { onDismissCandidate(item); reviewItem = null }, modifier = Modifier.fillMaxWidth()) { Text("Reject suggestion") }
+        OutlinedButton(onClick = { rejectItem = item }, modifier = Modifier.fillMaxWidth()) { Text("Reject suggestion") }
       }
       Spacer(Modifier.height(12.dp))
     }
