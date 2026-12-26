@@ -151,3 +151,21 @@ button:disabled{opacity:.55;cursor:not-allowed;transform:none!important}
 @media(max-width:390px){.main{padding-inline:11px}.welcome-card{padding:15px}.stat-card{padding:11px}.section-head{gap:8px}.section-head button{padding:9px 10px;font-size:10px}.topbar h1{font-size:25px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
 [hidden]{display:none!important}
+/* Attention-first overview */
+.attention-panel{margin:0 auto 18px;max-width:1460px;padding:21px 24px}
+.attention-count{font-size:10px;color:var(--muted);border:1px solid var(--line);background:var(--surface-soft);padding:6px 10px;border-radius:99px;white-space:nowrap}
+.attention-list{display:grid;gap:8px}
+.attention-item{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px 14px;border:1px solid var(--line);border-left:3px solid var(--line-strong);border-radius:var(--radius-sm);background:var(--surface-raised)}
+.attention-item.proposal{border-left-color:var(--amber)}
+.attention-item.conflict{border-left-color:var(--red)}
+.attention-item.question{border-left-color:var(--sage)}
+.attention-copy{min-width:0}
+.attention-copy h3{font-family:var(--font-display);font-size:15px;font-weight:500;line-height:1.35;margin:0 0 2px;overflow-wrap:anywhere}
+.attention-copy p,.attention-more{font-size:10px;color:var(--muted);margin:0;line-height:1.55}
+.attention-link{font-size:10px;font-weight:700;color:var(--accent);text-decoration:none;white-space:nowrap}
+.attention-link:hover{text-decoration:underline}
+.attention-clear{display:flex;align-items:center;gap:11px;padding:12px 14px;border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--surface-raised)}
+.attention-clear p{font-size:11px;color:var(--ink-soft);margin:0}
+.attention-check{display:grid;place-items:center;width:25px;height:25px;flex:0 0 auto;border-radius:50%;background:var(--sage-soft);color:var(--sage);font-weight:800}
+@media(max-width:760px){.attention-panel{padding:16px}.attention-item{align-items:flex-start;gap:10px}.attention-link{padding-top:3px}}
+@media(max-width:390px){.attention-item{display:block}.attention-link{display:inline-block;margin-top:8px}}

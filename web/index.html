@@ -26,6 +26,7 @@
         <a href="#decisions">Decisions</a>
         <a href="#project-state">Project state</a>
         <a href="#candidates">Suggestions</a>
+        <a href="#drift">Consistency</a>
         <a href="#devices">Devices</a>
         <a href="#history">History</a>
       </nav>
@@ -55,6 +56,11 @@
           <div class="stat-card"><span>Awaiting review</span><strong id="stat-proposed">0</strong><small>Suggestions, not approvals</small></div>
           <div class="stat-card"><span>Open questions</span><strong id="stat-questions">0</strong><small>Items still unresolved</small></div>
           <div class="stat-card"><span>Drift alerts</span><strong id="stat-drift">0</strong><small>Potential conflicts to review</small></div>
+        </section>
+
+        <section id="attention-panel" class="panel attention-panel section-panel" aria-labelledby="attention-title">
+          <div class="section-head"><div><p class="eyebrow">YOUR NEXT MOVES</p><h2 id="attention-title">Needs your attention</h2></div><span id="attention-count" class="attention-count">0 items</span></div>
+          <div id="attention-list" class="attention-list" aria-live="polite"></div>
         </section>
 
         <section class="section-grid">
@@ -107,7 +113,7 @@
           <div id="candidate-list" class="record-list"></div>
         </section>
 
-        <section class="panel section-panel">
+        <section id="drift" class="panel section-panel">
           <div class="section-head"><div><p class="eyebrow">CONSISTENCY CHECK</p><h2>Potential drift</h2></div><button id="check-drift" class="secondary">Check for conflicts</button></div>
           <div id="drift-list" class="record-list"></div>
         </section>
