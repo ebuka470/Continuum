@@ -19,6 +19,7 @@ import { providerConnectionRoutes } from './routes/connections.js';
 import { sourceRoutes } from './routes/sources.js';
 import { sourceSyncWorkerRoutes } from './routes/source-sync-worker.js';
 import { githubAppRoutes } from './routes/github-app.js';
+import { sharedLinkRoutes } from './routes/shared-links.js';
 
 export function buildServer() {
   const app = Fastify({
@@ -41,6 +42,7 @@ export function buildServer() {
   app.register(sourceRoutes);
   app.register(sourceSyncWorkerRoutes);
   app.register(githubAppRoutes);
+  app.register(sharedLinkRoutes);
   app.register(dashboardRoutes);
   app.register(async (protectedApp) => {
     protectedApp.addHook('preHandler', authPreHandler);
