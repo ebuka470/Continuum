@@ -1,9 +1,9 @@
-# Continuum Android companion (1.0.0)
+# Continuum Android companion (1.1.0)
 
 A native Kotlin + Jetpack Compose companion for maintaining structured project memory across AI assistants. Continuum is not a chat wrapper: it preserves decisions, constraints, rejected alternatives, open questions, and implementation context.
 
 ## Native experience
-- Material 3 Jetpack Compose UI aligned to the Continuum Flow design system, with dedicated midnight-based light and dark themes, bundled Inter variable font, connected brand symbol, balanced surfaces and expressive reduced-motion-aware transitions.
+- Material 3 Jetpack Compose UI aligned to the Continuum Flow design system, with dedicated midnight-based light and dark themes, bundled Inter variable font (SIL Open Font License 1.1), connected brand symbol, balanced surfaces and expressive reduced-motion-aware transitions.
 - Three-step first-run onboarding, local AI destination preferences, account creation/sign-in, and first-workspace creation.
 - Four-destination bottom navigation: Home, Memory, Review, and Connect.
 - Workspace switcher, live 2×2 project-state summary, and editable task-specific context-pack preview.
