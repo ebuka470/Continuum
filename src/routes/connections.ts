@@ -117,11 +117,12 @@ async function fetchIdentity(provider: Provider, accessToken: string) {
 
 export async function providerConnectionRoutes(app: FastifyInstance) {
   app.get('/api/connections', { preHandler: authPreHandler }, async (request) => {
-    const { client } = request.auth!;
+    const { user } = request.auth!;
+    const client = createClient(config.SUPABASE_URL, config.SUPABASE_PUBLISHABLE_KEY, { auth: { autoRefreshToken: false, persistSession: false }, global: { headers: { Authorization: request.headers.authorization! } } });
     const workspaceId = typeof (request.query as { workspace_id?: unknown })?.workspace_id === 'string'
       ? (request.query as { workspace_id: string }).workspace_id : '';
     if (!z.string().uuid().safeParse(workspaceId).success) return { connections: [], providers: [] };
-    const { data, error } = await client.from('provider_connections' as never)
+    const { data, error } = await client.from('provider_connections')
       .select('provider,account_label,scopes,connected_at,token_expires_at')
       .eq('workspace_id', workspaceId);
     if (error) throw new Error('Could not load connected accounts.');
@@ -202,7 +203,7 @@ export async function providerConnectionRoutes(app: FastifyInstance) {
         scopes, token_expires_at: Number.isFinite(expiresIn) && expiresIn > 0 ? new Date(Date.now() + expiresIn * 1000).toISOString() : null,
         connected_at: new Date().toISOString()
       };
-      const { error } = await db.from('provider_connections' as never).upsert(record as never, { onConflict: 'workspace_id,user_id,provider' });
+      const { error } = await db.from('provider_connections').upsert(record, { onConflict: 'workspace_id,user_id,provider' });
       if (error) throw new Error('Could not save the provider connection. Check workspace permissions and database migration.');
       clear();
       return redirect(reply, frontendResult(saved.provider, 'success'));
