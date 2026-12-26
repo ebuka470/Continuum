@@ -8,11 +8,13 @@ describe('shared conversation importer', () => {
   });
 
   it('reads user and assistant turns from provider hydration JSON', () => {
-    const html = `<html><head><title>Architecture notes</title></head><body>
-      <script type="application/json" id="conversation-state">
-        {"mapping":{"one":{"message":{"author":{"role":"user"},"content":{"parts":["Use PostgreSQL for state persistence."]}}},"two":{"message":{"author":{"role":"assistant"},"content":{"parts":["Keep all captures explicitly approved."]}}}}
-      </script>
-    </body></html>`;
+    const hydration = {
+      mapping: {
+        one: { message: { author: { role: 'user' }, content: { parts: ['Use PostgreSQL for state persistence.'] } } },
+        two: { message: { author: { role: 'assistant' }, content: { parts: ['Keep all captures explicitly approved.'] } } }
+      }
+    };
+    const html = `<html><head><title>Architecture notes</title></head><body><script type="application/json" id="conversation-state">${JSON.stringify(hydration)}</script></body></html>`;
     const result = parseSharedConversation(html, 'chatgpt');
     expect(result.title).toBe('Architecture notes');
     expect(result.message_count).toBe(2);
