@@ -7,6 +7,13 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.content.res.ColorStateList
+import androidx.work.Constraints
+import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
 import android.os.Bundle
 import android.view.ViewGroup
 import android.widget.ArrayAdapter
@@ -60,15 +67,17 @@ class MainActivity : Activity() {
     root = LinearLayout(this).apply {
       orientation = LinearLayout.VERTICAL
       setPadding(36, 40, 36, 32)
-      setBackgroundColor(0xFFF5F7FA.toInt())
+      setBackgroundColor(0xFFF4F1EB.toInt())
     }
     scroll.addView(root)
     setContentView(scroll)
 
-    text("CONTINUUM", 25f, true)
-    text("Keep the thread. Keep the decisions.", 14f)
+    text("Continuum", 32f, true).apply { typeface = Typeface.create("serif", Typeface.NORMAL) }
+    text("Your thinking, carried across devices.", 14f)
     status = text("Sign in to your workspace. Shared text stays on this screen until you choose to save it.", 13f)
-    status.setPadding(0, 18, 0, 18)
+    status.setPadding(16, 14, 16, 14)
+    status.background = rounded(0xFFEEE9E0.toInt(), 16)
+    status.setTextColor(0xFF282722.toInt())
 
     email = edit("Email address")
     root.addView(email, matchWidth())
@@ -79,6 +88,8 @@ class MainActivity : Activity() {
     signedInPanel = LinearLayout(this).apply {
       orientation = LinearLayout.VERTICAL
       visibility = android.view.View.GONE
+      setPadding(18, 18, 18, 18)
+      background = rounded(0xFFFFFFFF.toInt(), 20)
     }
     root.addView(signedInPanel, matchWidth())
     signedInPanel.addView(label("Workspace"))
@@ -105,7 +116,7 @@ class MainActivity : Activity() {
     signedInPanel.addView(target, matchWidth())
     addButton(signedInPanel, "Generate context pack", ::generatePack)
     addButton(signedInPanel, "Sign out", ::signOut)
-    text("No background reading. Shared content is uploaded only after review and confirmation.", 11f)
+    text("Background sync is enabled for captures you explicitly approve. Continuum never reads other apps’ screens or keyboards.", 11f)
   }
 
   private fun signIn() {
@@ -121,6 +132,7 @@ class MainActivity : Activity() {
       if (token.isBlank() || refresh.isBlank()) error("Sign-in did not return a complete session.")
       accessToken = token
       refreshToken = refresh
+      SecureVault(this).saveRefreshToken(refresh)
       try {
         request("POST", "$apiBase/api/devices/register",
           JSONObject().put("device_id", deviceId()).put("device_name", "Android companion").put("platform", "android"),
@@ -151,21 +163,19 @@ class MainActivity : Activity() {
       .setMessage("Only the text shown above will be submitted. Continuum stores structured context and a content hash, not the raw text.")
       .setNegativeButton("Cancel", null)
       .setPositiveButton("Save") { _, _ ->
-        setStatus("Saving reviewed capture…")
-        runNetwork {
-          val body = JSONObject()
-            .put("consent", true)
-            .put("workspace_id", workspaceId)
-            .put("source_platform", "other")
-            .put("content", text)
-            .put("metadata", JSONObject().put("capture_method", "android_share_or_paste").put("client_version", "0.1.0"))
-          val result = request("POST", "$apiBase/api/ingest", body, accessToken)
-          runOnUiThread {
-            capture.setText("")
-            setStatus("Saved. ${result.optInt("candidate_count")} pending suggestion(s) found. Review them below.")
-            loadCandidates()
-          }
-        }
+        val payload = JSONObject()
+          .put("consent", true)
+          .put("workspace_id", workspaceId)
+          .put("source_platform", "other")
+          .put("content", text)
+          .put("metadata", JSONObject().put("capture_method", "android_share_or_paste").put("client_version", "0.2.0"))
+        SecureVault(this).enqueueCapture(payload)
+        val constraints = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
+        val work = OneTimeWorkRequestBuilder<CaptureSyncWorker>().setConstraints(constraints).build()
+        WorkManager.getInstance(this).enqueueUniqueWork("continuum-capture-sync", ExistingWorkPolicy.KEEP, work)
+        capture.setText("")
+        setStatus("Approved and encrypted on this device. Continuum will sync it automatically when a network is available.")
+        refreshSyncStatus()
       }.show()
   }
 
@@ -320,25 +330,38 @@ class MainActivity : Activity() {
   }
 
   private fun signOut() {
+    WorkManager.getInstance(this).cancelUniqueWork("continuum-capture-sync")
+    SecureVault(this).clear()
     accessToken = null
     refreshToken = null
     signedInPanel.visibility = android.view.View.GONE
     email.visibility = android.view.View.VISIBLE
     password.visibility = android.view.View.VISIBLE
     password.setText("")
-    setStatus("Signed out. Session credentials were held only in memory.")
+    setStatus("Signed out. Saved credentials and pending captures were cleared from this device.")
   }
 
   private fun setStatus(message: String, error: Boolean = false) {
     status.text = message
-    status.setTextColor(if (error) 0xFFB42318.toInt() else 0xFF334155.toInt())
+    status.setTextColor(if (error) 0xFF9A3F32.toInt() else 0xFF282722.toInt())
   }
+
+  private fun refreshSyncStatus() {
+    val pending = SecureVault(this).pendingCount()
+    if (pending > 0) setStatus("$pending approved capture(s) waiting for secure background sync.")
+  }
+
+  private fun rounded(color: Int, radiusDp: Int): GradientDrawable =
+    GradientDrawable().apply {
+      setColor(color)
+      cornerRadius = radiusDp * resources.displayMetrics.density
+    }
 
   private fun text(value: String, size: Float, bold: Boolean = false): TextView {
     return TextView(this).apply {
       text = value
       textSize = size
-      setTextColor(0xFF172033.toInt())
+      setTextColor(0xFF282722.toInt())
       if (bold) setTypeface(typeface, Typeface.BOLD)
       setPadding(0, 8, 0, 8)
       root.addView(this, matchWidth())
@@ -349,7 +372,7 @@ class MainActivity : Activity() {
     text = value
     textSize = 13f
     setTypeface(typeface, Typeface.BOLD)
-    setTextColor(0xFF334155.toInt())
+    setTextColor(0xFF647767.toInt())
     setPadding(0, 14, 0, 4)
   }
 
@@ -358,7 +381,9 @@ class MainActivity : Activity() {
     textSize = 14f
     setSingleLine(false)
     setPadding(18, 12, 18, 12)
-    background = getDrawable(android.R.drawable.edit_text)
+    background = rounded(0xFFF8F6F1.toInt(), 12)
+    setTextColor(0xFF282722.toInt())
+    setHintTextColor(0xFF858176.toInt())
   }
 
   private fun button(title: String, action: () -> Unit) = addButton(root, title, action)
@@ -366,6 +391,11 @@ class MainActivity : Activity() {
   private fun addButton(parent: LinearLayout, title: String, action: () -> Unit) {
     parent.addView(Button(this).apply {
       text = title
+      isAllCaps = false
+      textSize = 14f
+      setTextColor(0xFFFFFFFF.toInt())
+      backgroundTintList = ColorStateList.valueOf(0xFF96533F.toInt())
+      minHeight = 48
       setOnClickListener { action() }
     }, matchWidth())
   }
