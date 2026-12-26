@@ -832,7 +832,7 @@ private fun HomeScreen(
           Icon(Icons.AutoMirrored.Outlined.Send, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(26.dp))
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          FilledTonalButton(onClick = { if (state.handoffPreview.isBlank()) { onState(state.copy(taskText = "Continue the current project using its confirmed context.")); onGeneratePack() } else onCopyPack() }, enabled = !state.busy, modifier = Modifier.weight(1f)) { Icon(Icons.Outlined.ContentCopy, null); Spacer(Modifier.width(6.dp)); Text("Copy Context Pack") }
+          FilledTonalButton(onClick = { if (state.handoffPreview.isBlank()) { onState(state.copy(taskText = "Continue the current project using its confirmed context.")); onGeneratePack() } else onCopyPack() }, enabled = !state.busy, modifier = Modifier.weight(1f)) { Icon(Icons.Outlined.ContentCopy, null); Spacer(Modifier.width(6.dp)); Text(if (state.handoffPreview.isBlank()) "Prepare Context Pack" else "Copy Context Pack") }
           OutlinedButton(onClick = {
             if (state.handoffPreview.isNotBlank()) {
               val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, state.handoffPreview)
@@ -1002,7 +1002,7 @@ private fun MemoryScreen(state: UiState, onState: (UiState) -> Unit, onOpenNewIt
 private fun ReviewScreen(state: UiState, onReview: (RecordItem) -> Unit, onReload: () -> Unit, onResolveDrift: (String, String) -> Unit) {
   val alerts = state.state.optJSONArray("drift_alerts") ?: JSONArray()
   var compareAlert by remember { mutableStateOf<JSONObject?>(null) }
-  var selectedQueue by remember { mutableStateOf(0) }
+  var selectedQueue by remember(alerts.length()) { mutableStateOf(if (alerts.length() > 0) 1 else 0) }
   if (compareAlert != null) {
     val alert = compareAlert!!
     val decision = (0 until (state.state.optJSONArray("decisions")?.length() ?: 0))
