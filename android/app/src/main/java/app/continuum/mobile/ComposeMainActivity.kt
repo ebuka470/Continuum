@@ -622,7 +622,7 @@ private fun ContinuumTheme(dark: Boolean, content: @Composable () -> Unit) {
     bodyMedium = MaterialTheme.typography.bodyMedium.copy(fontFamily = FlowTypography.family, fontSize = FlowTypography.supportingSize, lineHeight = FlowTypography.supportingLineHeight),
     labelSmall = MaterialTheme.typography.labelSmall.copy(fontFamily = FlowTypography.family, fontSize = FlowTypography.labelSize, letterSpacing = 0.35.sp, fontWeight = FontWeight.Medium)
   )
-  MaterialTheme(colorScheme = if (dark) DarkScheme else LightScheme, typography = typography, content = content)
+  MaterialTheme(colorScheme = if (dark) DarkScheme else LightScheme, typography = typography, shapes = Shapes(small = RoundedCornerShape(12.dp), medium = RoundedCornerShape(18.dp), large = RoundedCornerShape(26.dp)), content = content)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -652,7 +652,7 @@ private fun ContinuumRoot(
     dismissButton = { TextButton(onClick = { onState(state.copy(captureConfirm = false)) }) { Text("Cancel") } }
   )
 
-  if (state.workspaceSheet) ModalBottomSheet(onDismissRequest = { onState(state.copy(workspaceSheet = false)) }) {
+  if (state.workspaceSheet) ModalBottomSheet(onDismissRequest = { onState(state.copy(workspaceSheet = false)) }, shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp), containerColor = MaterialTheme.colorScheme.surface) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 30.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
       Eyebrow("YOUR WORKSPACES")
       Text("Switch workspace", style = MaterialTheme.typography.headlineMedium)
@@ -671,7 +671,7 @@ private fun ContinuumRoot(
     }
   }
 
-  if (state.newItemSheet) ModalBottomSheet(onDismissRequest = { onState(state.copy(newItemSheet = false)) }) {
+  if (state.newItemSheet) ModalBottomSheet(onDismissRequest = { onState(state.copy(newItemSheet = false)) }, shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp), containerColor = MaterialTheme.colorScheme.surface) {
     Column(Modifier.fillMaxWidth().imePadding().padding(24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
       Eyebrow("ADD TO PROJECT MEMORY")
       Text("Propose a decision", style = MaterialTheme.typography.headlineMedium)
@@ -683,7 +683,7 @@ private fun ContinuumRoot(
     }
   }
 
-  if (reviewItem != null) ModalBottomSheet(onDismissRequest = { reviewItem = null }) {
+  if (reviewItem != null) ModalBottomSheet(onDismissRequest = { reviewItem = null }, shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp), containerColor = MaterialTheme.colorScheme.surface) {
     val item = reviewItem!!
     Column(Modifier.fillMaxWidth().padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
       StatusPill("PENDING REVIEW", Semantic.Pending)
@@ -704,7 +704,7 @@ private fun ContinuumRoot(
     containerColor = MaterialTheme.colorScheme.background,
     contentWindowInsets = WindowInsets.safeDrawing,
     bottomBar = {
-      if (state.stage == EntryStage.APP) NavigationBar(containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 0.dp) {
+      if (state.stage == EntryStage.APP) NavigationBar(containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 2.dp, windowInsets = WindowInsets.navigationBars) {
         Destination.entries.forEach { destination ->
           val selected = state.destination == destination
           NavigationBarItem(
@@ -1239,7 +1239,7 @@ private fun ReviewScreen(state: UiState, onReview: (RecordItem) -> Unit, onReloa
 @Composable
 private fun ConnectionsScreen(state: UiState, onSignOut: () -> Unit, onRefresh: () -> Unit, onConnectProvider: (String) -> Unit, onLoadCatalog: (String) -> Unit, onApproveSource: (SourceChoice) -> Unit, onToggleSource: (String, Boolean) -> Unit, onRemoveSource: (String) -> Unit, onInstallGithubApp: () -> Unit) {
   LazyColumn(contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-    item { Eyebrow("ACCOUNTS & SOURCES"); Text("Connected with intention.", style = MaterialTheme.typography.headlineMedium); Text("Connect Google or GitHub, then approve only the files or repositories Continuum may read.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant); OutlinedButton(onClick = onRefresh, enabled = !state.busy, modifier = Modifier.fillMaxWidth()) { Text("Refresh connections") } }
+    item { FlowPageHeader("ACCOUNTS & SOURCES", "Connected with intention.", "Connect Google or GitHub, then approve only the files or repositories Continuum may read.", "Authorization and source approval are separate."); OutlinedButton(onClick = onRefresh, enabled = !state.busy, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Outlined.Refresh, null); Spacer(Modifier.width(8.dp)); Text("Refresh connections") } }
     item { FlowCard {
       Eyebrow("PROVIDER ACCOUNTS")
       listOf("google" to "Google", "github" to "GitHub").forEach { (key, label) ->
