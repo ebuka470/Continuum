@@ -114,6 +114,8 @@ private data class UiState(
   val memoryTab: Int = 0,
   val state: JSONObject = JSONObject(),
   val candidates: List<RecordItem> = emptyList(),
+  val devices: List<RecordItem> = emptyList(),
+  val history: List<RecordItem> = emptyList(),
   val captureText: String = "",
   val taskText: String = "",
   val targetPlatform: String = "generic",
@@ -160,6 +162,7 @@ class ComposeMainActivity : ComponentActivity() {
           onCreateWorkspace = ::createWorkspace,
           onRefresh = ::refreshWorkspace,
           onLoadCandidates = ::loadCandidates,
+          onLoadConnections = ::loadConnections,
           onAcceptCandidate = ::acceptCandidate,
           onDismissCandidate = ::dismissCandidate,
           onGeneratePack = ::generatePack,
@@ -281,6 +284,35 @@ class ComposeMainActivity : ComponentActivity() {
     ui = ui.copy(candidates = (0 until arr.length()).mapNotNull { i ->
       arr.optJSONObject(i)?.let { RecordItem(it.optString("id"), it.optString("title"), it.optString("description"), it.optString("status", "pending")) }
     }, destination = Destination.REVIEW, busy = false)
+  }
+
+  private fun loadConnections() = launchWork {
+    val workspaceId = ui.selectedWorkspaceId
+    val pair = withContext(Dispatchers.IO) {
+      val devices = api.authorized("GET", "/api/devices", null, accessToken!!)
+      val history = api.authorized("GET", "/api/history/$workspaceId?limit=30", null, accessToken!!)
+      devices to history
+    }
+    val deviceArray = pair.first.optJSONArray("devices") ?: JSONArray()
+    val eventArray = pair.second.optJSONArray("events") ?: JSONArray()
+    val versionArray = pair.second.optJSONArray("decision_versions") ?: JSONArray()
+    val devices = (0 until deviceArray.length()).mapNotNull { i ->
+      deviceArray.optJSONObject(i)?.let { obj ->
+        RecordItem(obj.optString("id", i.toString()), obj.optString("device_name", "Device"),
+          "${obj.optString("platform")} · Last active ${obj.optString("last_seen_at")}", "REGISTERED")
+      }
+    }
+    val history = (0 until eventArray.length()).mapNotNull { i ->
+      eventArray.optJSONObject(i)?.let { obj ->
+        RecordItem(obj.optString("id", i.toString()), obj.optString("summary", obj.optString("event_type", "Workspace activity")),
+          obj.optString("created_at"), obj.optString("event_type"))
+      }
+    } + (0 until versionArray.length()).mapNotNull { i ->
+      versionArray.optJSONObject(i)?.let { obj ->
+        RecordItem("version-$i", "Decision updated", obj.optString("change_reason", obj.optString("change_type", "Decision history")), obj.optString("changed_at"))
+      }
+    }
+    ui = ui.copy(devices = devices, history = history, busy = false)
   }
 
   private fun acceptCandidate(item: RecordItem) = launchWork {
@@ -405,7 +437,7 @@ private fun ContinuumTheme(dark: Boolean, content: @Composable () -> Unit) {
 private fun ContinuumRoot(
   state: UiState, onState: (UiState) -> Unit,
   onSignIn: suspend () -> Unit, onSignUp: suspend () -> Unit, onCreateWorkspace: suspend () -> Unit,
-  onRefresh: () -> Unit, onLoadCandidates: () -> Unit, onAcceptCandidate: (RecordItem) -> Unit,
+  onRefresh: () -> Unit, onLoadCandidates: () -> Unit, onLoadConnections: () -> Unit, onAcceptCandidate: (RecordItem) -> Unit,
   onDismissCandidate: (RecordItem) -> Unit, onGeneratePack: () -> Unit, onCopyPack: () -> Unit,
   onApproveCapture: () -> Unit, onCreateDecision: (String, String) -> Unit, onSignOut: () -> Unit,
   onToggleTheme: () -> Unit
@@ -500,7 +532,7 @@ private fun ContinuumRoot(
         EntryStage.AUTH -> AuthScreen(state, onState, onSignIn, onSignUp)
         EntryStage.WORKSPACE -> WorkspaceSetupScreen(state, onState, onCreateWorkspace)
         EntryStage.APP -> MainWorkspaceScreen(
-          state, onState, onRefresh, onLoadCandidates,
+          state, onState, onRefresh, onLoadCandidates, onLoadConnections,
           onGeneratePack, onCopyPack, onApproveCapture, onToggleTheme, onSignOut,
           onOpenWorkspace = { onState(state.copy(workspaceSheet = true)) },
           onOpenNewItem = { onState(state.copy(newItemSheet = true)) },
@@ -615,13 +647,14 @@ private fun WorkspaceSetupScreen(state: UiState, onState: (UiState) -> Unit, onC
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun MainWorkspaceScreen(
-  state: UiState, onState: (UiState) -> Unit, onRefresh: () -> Unit, onLoadCandidates: () -> Unit,
+  state: UiState, onState: (UiState) -> Unit, onRefresh: () -> Unit, onLoadCandidates: () -> Unit, onLoadConnections: () -> Unit,
   onGeneratePack: () -> Unit, onCopyPack: () -> Unit, onApproveCapture: () -> Unit,
   onToggleTheme: () -> Unit, onSignOut: () -> Unit, onOpenWorkspace: () -> Unit,
   onOpenNewItem: () -> Unit, onReview: (RecordItem) -> Unit
 ) {
   val context = LocalContext.current
   val haptics = LocalHapticFeedback.current
+  LaunchedEffect(state.destination, state.selectedWorkspaceId) { if (state.destination == Destination.CONNECT && state.selectedWorkspaceId.isNotBlank()) onLoadConnections() }
   Column(Modifier.fillMaxSize().imePadding()) {
     CenterAlignedTopAppBar(
       title = {
@@ -799,6 +832,28 @@ private fun ReviewScreen(state: UiState, onReview: (RecordItem) -> Unit, onReloa
 private fun ConnectionsScreen(state: UiState, onSignOut: () -> Unit) {
   LazyColumn(contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
     item { Eyebrow("DEVICES & SOURCES"); Text("Connected with intention.", style = MaterialTheme.typography.headlineMedium) }
+    item {
+      EditorialCard {
+        Eyebrow("YOUR DEVICES")
+        if (state.devices.isEmpty()) Text("No registered devices found.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        state.devices.forEach { device ->
+          Text(device.title, style = MaterialTheme.typography.titleMedium)
+          Text(device.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+      }
+    }
+    item {
+      EditorialCard {
+        Eyebrow("AUDIT HISTORY")
+        if (state.history.isEmpty()) Text("No recent workspace events.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        state.history.take(12).forEach { event ->
+          Text(event.title, style = MaterialTheme.typography.titleMedium)
+          Text(event.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+          if (event.status.isNotBlank()) Text(event.status.uppercase(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+          HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        }
+      }
+    }
     item { ConnectionRow("Android Share", "AVAILABLE", "Share selected text to Continuum. Review it before approving.", Icons.AutoMirrored.Outlined.Send) }
     item { ConnectionRow("Browser extension", "SEPARATE INSTALL", "Capture only text you explicitly select and submit.", Icons.Outlined.Devices) }
     item { ConnectionRow("AI provider accounts", "NOT CONNECTED", "Assistant choices are handoff preferences. No external AI account is linked.", Icons.Outlined.Lock) }
