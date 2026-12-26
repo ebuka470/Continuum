@@ -12,8 +12,14 @@
   const sections = ['overview','workspace-map-panel','attention-panel','decisions','project-state','candidates','drift','connections','devices','history'];
   const contextPack = document.querySelector('.section-grid > .panel:nth-child(2)');
   const decisionPanel = document.querySelector('.section-grid > .panel:first-child');
+  const legacyHashes = {overview:'overview',decisions:'memory',candidates:'review',connections:'connections'};
+  const pageFromHash = () => {
+    const key = location.hash.slice(1);
+    return views[key] ? key : (legacyHashes[key] || 'overview');
+  };
   function activate(page, updateHash = false) {
-    const visible = new Set(views[page] || views.overview);
+    if (!views[page]) page = 'overview';
+    const visible = new Set(views[page]);
     sections.forEach(id => {
       const node = document.getElementById(id);
       if (node) node.hidden = !visible.has(id);
@@ -28,23 +34,20 @@
       if (active) link.setAttribute('aria-current','page');
       else link.removeAttribute('aria-current');
     });
-    if (title) title.textContent = labels[page] || labels.overview;
+    if (title) title.textContent = labels[page];
     if (updateHash) history.replaceState(null,'','#' + page);
     window.scrollTo({top:0,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
   }
+  const pages = ['overview','memory','review','connections'];
   nav.forEach((link,index) => {
-    const page = ['overview','memory','review','connections'][index];
+    const page = pages[index];
     link.dataset.page = page;
     link.addEventListener('click',event => {
       event.preventDefault();
       activate(page,true);
     });
   });
-  window.addEventListener('hashchange',() => {
-    const key = location.hash.replace('#','');
-    const page = Object.keys(views).find(name => name === key);
-    if (page) activate(page);
-  });
-  activate('overview');
+  window.addEventListener('hashchange',() => activate(pageFromHash()));
+  activate(pageFromHash());
   window.continuumNavigate = activate;
 })();
