@@ -25,10 +25,10 @@ Ensure `CORS_ORIGIN` includes the exact production web origin. OAuth state is ca
 
 ## Initial scopes
 
-- Google: `openid email profile`
-- GitHub: `read:user user:email`
+- Google: `openid email profile https://www.googleapis.com/auth/drive.readonly`
+- GitHub: `read:user user:email public_repo`
 
-These are identity/profile scopes only. The current release verifies the account and stores encrypted provider credentials. It does **not** import Gmail, Drive files, GitHub repositories, messages or conversations. Content access must be implemented separately with narrow provider-specific permissions, a source-selection UI and explicit per-import approval.
+Google Drive read-only access and GitHub public-repository read access are requested during OAuth. Users must reauthorize existing connections to grant these expanded scopes. Users then select individual Drive files or public repositories in Continuum before sync. Private GitHub repositories are excluded in this release; a GitHub App with repository-level read-only permissions is the planned route for private repositories. Google Drive read-only is a restricted Google scope and public production use may require Google verification and a security assessment. The initial sync extracts structured suggestions; raw file/repository text is not retained. This release provides user-triggered sync, not yet unattended scheduled polling.
 
 ## Security behavior
 

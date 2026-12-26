@@ -24,12 +24,12 @@ const providers: Record<Provider, {
   google: {
     clientId: config.GOOGLE_OAUTH_CLIENT_ID, clientSecret: config.GOOGLE_OAUTH_CLIENT_SECRET,
     authorizeUrl: 'https://accounts.google.com/o/oauth2/v2/auth', tokenUrl: 'https://oauth2.googleapis.com/token',
-    scopes: ['openid', 'email', 'profile'], userUrl: 'https://openidconnect.googleapis.com/v1/userinfo'
+    scopes: ['openid', 'email', 'profile', 'https://www.googleapis.com/auth/drive.readonly'], userUrl: 'https://openidconnect.googleapis.com/v1/userinfo'
   },
   github: {
     clientId: config.GITHUB_OAUTH_CLIENT_ID, clientSecret: config.GITHUB_OAUTH_CLIENT_SECRET,
     authorizeUrl: 'https://github.com/login/oauth/authorize', tokenUrl: 'https://github.com/login/oauth/access_token',
-    scopes: ['read:user', 'user:email'], userUrl: 'https://api.github.com/user'
+    scopes: ['read:user', 'user:email', 'public_repo'], userUrl: 'https://api.github.com/user'
   },
 };
 const providerSchema = z.enum(['google', 'github']);

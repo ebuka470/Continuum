@@ -495,8 +495,8 @@ async function loadConnections() {
   const connected = new Map((connectionResult.connections || []).map(item => [item.provider,item]));
   const configured = new Map((connectionResult.providers || []).map(item => [item.provider,item.configured]));
   const providerInfo = [
-    {id:"google",title:"Google",detail:"Connect your Google identity. This initial integration requests basic profile information only.",scopes:"openid · email · profile"},
-    {id:"github",title:"GitHub",detail:"Connect your GitHub identity. This initial integration requests your public profile and email only.",scopes:"read:user · user:email"}
+    {id:"google",title:"Google",detail:"Connect Google and authorize read-only access to Drive files you explicitly select.",scopes:"openid · email · profile · Google Drive read-only"},
+    {id:"github",title:"GitHub",detail:"Connect GitHub and authorize read-only access to public repositories you explicitly select.",scopes:"read:user · user:email · public repositories read-only"}
   ];
   const providerHeading=node("div","connection-provider-heading");
   providerHeading.append(node("p","eyebrow","ACCOUNT CONNECTIONS"),node("h3","","Connect an app"));
@@ -518,6 +518,19 @@ async function loadConnections() {
         catch(error){notify(error.message,true);disconnect.disabled=false;}
       });
       card.append(disconnect);
+      const reconnect=node("button","secondary","Reconnect with read permissions");
+      reconnect.type="button";
+      reconnect.addEventListener("click",async()=>{
+        reconnect.disabled=true;
+        try{
+          if(!token&&refreshToken)await refreshSession();
+          const response=await fetch(OAUTH_API+"/api/connections/oauth/"+item.id+"/start",{method:"POST",credentials:"include",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:JSON.stringify({workspace_id:workspaceId})});
+          const result=await response.json().catch(()=>({}));
+          if(!response.ok||!result.authorization_url)throw new Error(result.message||"Could not restart authorization.");
+          window.location.assign(result.authorization_url);
+        }catch(error){notify(error.message,true);reconnect.disabled=false;}
+      });
+      card.append(reconnect);
     } else {
       const connect=node("button",ready?"secondary":"quiet",ready?"Connect "+item.title:"Not configured yet");
       connect.type="button";
@@ -540,8 +553,9 @@ async function loadConnections() {
     }
     methods.append(card);
   }
-  const note=node("p","connection-disclosure","Account linking only: these connections currently verify and remember the account. They do not import conversations, files, repositories or messages. Any future content access will require a separate, clearly scoped permission and your explicit selection.");
+  const note=node("p","connection-disclosure","Google requests Drive read-only access; GitHub requests public-repository read access. Reauthorize existing connections to grant the expanded scopes. Private GitHub repositories are not included yet.");
   methods.append(note);
+  await loadApprovedSources(connectionResult.connections || []);
 
   const target = $("connection-device-list");
   target.replaceChildren();
@@ -556,6 +570,82 @@ async function loadConnections() {
     target.append(card);
   }
 }
+
+async function loadApprovedSources(connections = null) {
+  const target=$("approved-sources");
+  if(!target||!workspaceId)return;
+  target.replaceChildren();
+  let approved;
+  try {
+    const result=await api("/api/sources?workspace_id="+encodeURIComponent(workspaceId));
+    approved=result.sources||[];
+  } catch(error) { return empty(target,error.message||"Could not load approved sources."); }
+  const connectedMap=new Map((connections||[]).map(item=>[item.provider,item]));
+  const savedIds=new Set(approved.map(item=>item.provider+":"+item.external_id));
+  for(const source of approved) {
+    const card=node("article","record");
+    const head=node("div","record-top");
+    head.append(node("h3","",source.display_name),pill(source.sync_enabled?"Sync enabled":"Paused"));
+    card.append(head,node("p","","Provider: "+source.provider+" · Last synced: "+(source.last_synced_at?new Date(source.last_synced_at).toLocaleString():"Never")));
+    if(source.last_error)card.append(node("p","error",source.last_error));
+    const actions=node("div","record-actions");
+    const sync=node("button","secondary","Sync now");
+    sync.disabled=!source.sync_enabled;
+    sync.addEventListener("click",async()=>{sync.disabled=true;try{const result=await api("/api/sources/"+source.id+"/sync",{method:"POST",body:"{}"});notify(result.unchanged?"Source is already up to date.":("Synced. "+result.candidate_count+" suggestions ready for review."));await loadApprovedSources(connections);await loadCandidates();}catch(e){notify(e.message,true);}finally{sync.disabled=!source.sync_enabled;}});
+    const toggle=node("button","quiet",source.sync_enabled?"Pause":"Resume");
+    toggle.addEventListener("click",async()=>{try{await api("/api/sources/"+source.id,{method:"PATCH",body:JSON.stringify({sync_enabled:!source.sync_enabled})});await loadApprovedSources(connections);}catch(e){notify(e.message,true);}});
+    const remove=node("button","quiet danger","Remove");
+    remove.addEventListener("click",async()=>{try{await api("/api/sources/"+source.id,{method:"DELETE"});notify("Source removed.");await loadApprovedSources(connections);}catch(e){notify(e.message,true);}});
+    actions.append(sync,toggle,remove);card.append(actions);target.append(card);
+  }
+  for(const provider of ["google","github"]) {
+    if(!connectedMap.has(provider))continue;
+    const browse=node("button","secondary",provider==="google"?"Browse Google Drive files":"Browse public GitHub repositories");
+    browse.type="button";
+    browse.addEventListener("click",async()=>{
+      browse.disabled=true;
+      try {
+        const result=await api("/api/sources/catalog?workspace_id="+encodeURIComponent(workspaceId)+"&provider="+provider);
+        const items=result.items||[];
+        if(!items.length){notify("No selectable sources were found.",true);return;}
+        const picker=node("div","source-picker");
+        const select=node("select");
+        select.setAttribute("aria-label","Choose a source to approve");
+        for(const item of items){
+          const option=node("option","",item.name+(item.mime_type?" · "+item.mime_type:""));
+          option.value=item.id;
+          option.dataset.name=item.name;
+          option.dataset.mime=item.mime_type||"";
+          select.append(option);
+        }
+        const add=node("button","primary","Approve source");
+        add.addEventListener("click",async()=>{
+          add.disabled=true;
+          const selected=items.find(item=>item.id===select.value);
+          if(!selected)return;
+          try {
+            await api("/api/sources",{method:"POST",body:JSON.stringify({workspace_id:workspaceId,provider,external_id:selected.id,display_name:selected.name,mime_type:selected.mime_type})});
+            notify("Source approved. Starting its first sync.");
+            await loadApprovedSources(connections);
+            const latest=await api("/api/sources?workspace_id="+encodeURIComponent(workspaceId));
+            const created=(latest.sources||[]).find(item=>item.provider===provider&&item.external_id===selected.id);
+            if(created){const syncResult=await api("/api/sources/"+created.id+"/sync",{method:"POST",body:"{}"});notify("First sync complete. "+(syncResult.candidate_count||0)+" suggestions ready for review.");await loadCandidates();}
+            await loadApprovedSources(connections);
+          }catch(e){notify(e.message,true);add.disabled=false;}
+        });
+        const cancel=node("button","quiet","Cancel");
+        cancel.addEventListener("click",()=>picker.remove());
+        picker.append(select,add,cancel);
+        target.append(picker);
+      }catch(e){notify(e.message,true);}
+      finally{browse.disabled=false;}
+    });
+    target.append(browse);
+  }
+  if(!approved.length&&!connectedMap.size)empty(target,"Connect Google or GitHub to choose sources.");
+  else if(!approved.length)target.append(node("p","muted","No sources approved yet. Choose files or repositories above to begin."));
+}
+
 async function loadHistory(){
   if(!workspaceId)return;
   const result=await api("/api/history/"+encodeURIComponent(workspaceId)+"?limit=20");
