@@ -636,7 +636,7 @@ button:active{transform:translateY(1px)}
 .top-actions{position:relative}
 .profile-menu-wrap{position:relative}
 .profile-avatar{width:42px;height:42px;display:grid;place-items:center;border-radius:50%;border:1px solid var(--line-strong);background:var(--accent);color:#fff;font-size:12px;font-weight:800;letter-spacing:.04em;box-shadow:0 2px 8px rgba(17,27,46,.12);transition:transform .16s,border-color .16s}
-.profile-avatar:hover{transform:translateY(-1px);border-color:var(--teal)}
+.profile-avatar:hover{transform:translateY(-1px);border-color:#27BDAE}
 .profile-menu{position:absolute;right:0;top:calc(100% + 10px);z-index:60;width:min(290px,calc(100vw - 28px));padding:9px;border:1px solid var(--line);border-radius:18px;background:var(--surface);box-shadow:0 18px 48px rgba(12,23,43,.2);display:grid;gap:3px}
 .profile-menu-identity{padding:10px 11px 12px;border-bottom:1px solid var(--line);margin-bottom:4px;min-width:0}
 .profile-menu-identity strong,.profile-menu-identity span{display:block;overflow-wrap:anywhere}
