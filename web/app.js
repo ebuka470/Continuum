@@ -24,6 +24,53 @@ function node(tag, className, text) {
 }
 function empty(target, message) { target.replaceChildren(node("p", "empty", message)); }
 
+function packRecord(record) {
+  if (!record || typeof record !== "object") return String(record ?? "");
+  const title = record.title || record.question || record.name || "Untitled item";
+  const details = [record.description, record.context, record.reason].filter(Boolean);
+  const status = record.status ? " [" + record.status + "]" : "";
+  const metadata = [record.category, record.is_hard === true ? "hard constraint" : "", record.source_platform ? "source: " + record.source_platform : ""].filter(Boolean);
+  return "- **" + title + "**" + status + (metadata.length ? " (" + metadata.join(" · ") + ")" : "") + (details.length ? "\n  " + details.join(" — ") : "");
+}
+function formatContextPack(pack) {
+  const lines = [
+    "# " + (pack.workspace?.name || "Project") + " — Context handoff",
+    "",
+    "> Prepared by Continuum for " + (pack.target_platform || "any assistant") + ". This is project context, not permission to change project state.",
+    "",
+    "**Current task:** " + (pack.current_task || "Not specified"),
+    "**Workspace state version:** " + (pack.workspace?.state_version ?? "Unknown"),
+    "",
+    "## Project purpose",
+    pack.workspace?.goal || pack.workspace?.description || pack.purpose || "No project purpose recorded.",
+    "",
+    "## Confirmed decisions",
+    ...(pack.confirmed_decisions?.length ? pack.confirmed_decisions.map(packRecord) : ["- None recorded."]),
+    "",
+    "## Relevant project context",
+    ...(pack.relevant_project_items?.length ? pack.relevant_project_items.map(packRecord) : ["- No additional relevant items selected."]),
+    "",
+    "## Unresolved questions",
+    ...(pack.unresolved_questions?.length ? pack.unresolved_questions.map(packRecord) : ["- None currently open."]),
+    "",
+    "## Rejected alternatives",
+    ...(pack.rejected_alternatives?.length ? pack.rejected_alternatives.map(packRecord) : ["- None recorded."]),
+    "",
+    "## Implementation state",
+    ...(pack.implementation_state?.length ? pack.implementation_state.map(packRecord) : ["- No implementation items recorded."]),
+    "",
+    "## Working rules",
+    ...(pack.operating_rules || []).map(rule => "- " + rule),
+    "",
+    "## Provenance",
+    pack.provenance_note || "Check the source records before making consequential changes.",
+    "",
+    "---",
+    "Continue the task while preserving confirmed decisions and constraints. If new information conflicts with this context, explain the conflict and ask before changing project state."
+  ];
+  return lines.join("\n");
+}
+
 /* Appearance preference: follow the operating system until the user chooses a theme. */
 const themePreference = (() => { try { return localStorage.getItem("continuum_theme"); } catch { return null; } })();
 function applyTheme(theme) {
@@ -367,7 +414,7 @@ $("decision-form").addEventListener("submit",async e=>{e.preventDefault();try{aw
 $("constraint-form").addEventListener("submit",async e=>{e.preventDefault();try{await api("/api/constraints",{method:"POST",body:JSON.stringify({workspace_id:workspaceId,title:$("constraint-title").value.trim(),description:$("constraint-description").value,is_hard:true})});e.target.reset();notify("Constraint added.");await refreshWorkspace();}catch(err){notify(err.message,true);}});
 $("question-form").addEventListener("submit",async e=>{e.preventDefault();try{await api("/api/open-questions",{method:"POST",body:JSON.stringify({workspace_id:workspaceId,question:$("question-text").value.trim(),context:$("question-context").value})});e.target.reset();notify("Question added.");await refreshWorkspace();}catch(err){notify(err.message,true);}});
 $("implementation-form").addEventListener("submit",async e=>{e.preventDefault();try{await api("/api/implementation-items",{method:"POST",body:JSON.stringify({workspace_id:workspaceId,title:$("implementation-title").value.trim(),description:$("implementation-description").value})});e.target.reset();notify("Work item added.");await refreshWorkspace();}catch(err){notify(err.message,true);}});
-$("pack-form").addEventListener("submit",async e=>{e.preventDefault();try{const result=await api("/api/context/pack",{method:"POST",body:JSON.stringify({workspace_id:workspaceId,task:$("pack-task").value.trim(),target_platform:$("pack-target").value})});$("pack-content").value=JSON.stringify(result.content,null,2);$("pack-result").hidden=false;notify("Context pack generated. Review before sharing.");}catch(err){notify(err.message,true);}});
+$("pack-form").addEventListener("submit",async e=>{e.preventDefault();const submit=e.submitter;submit.disabled=true;try{const result=await api("/api/context/pack",{method:"POST",body:JSON.stringify({workspace_id:workspaceId,task:$("pack-task").value.trim(),target_platform:$("pack-target").value})});const pack=result.content;$("pack-content").value=formatContextPack(pack);$("pack-meta").textContent="State v"+(pack.workspace?.state_version??"—")+" · "+(pack.confirmed_decisions?.length||0)+" confirmed decisions · "+(pack.unresolved_questions?.length||0)+" open questions · Generated for "+(pack.target_platform||"any assistant");$("pack-result").hidden=false;notify("Context handoff generated. Edit the draft before copying or sharing.");}catch(err){notify(err.message,true);}finally{submit.disabled=false;}});
 $("copy-pack").addEventListener("click",async()=>{try{await navigator.clipboard.writeText($("pack-content").value);notify("Context pack copied.");}catch(e){notify("Clipboard access was blocked. Select and copy the text manually.",true);}});
 $("refresh-candidates").addEventListener("click",async()=>{try{await loadCandidates();notify("Suggestions refreshed.");}catch(e){notify(e.message,true);}});
 $("check-drift").addEventListener("click",async()=>{try{const r=await api("/api/drift/check",{method:"POST",body:JSON.stringify({workspace_id:workspaceId,source_platform:"user"})});notify(r.created+" new conflict(s) found.");await refreshWorkspace();}catch(e){notify(e.message,true);}});
