@@ -1114,16 +1114,16 @@ private fun HomeScreen(
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
           if (compactWidth) {
             MetricCard("DECISIONS", decisions.toString(), "Established & proposed", Modifier.fillMaxWidth(), Semantic.Confirmed) { onState(state.copy(destination = Destination.MEMORY, memoryTab = 1)) }
-            MetricCard("CONSTRAINTS", constraints.toString(), "Non-negotiables", Modifier.fillMaxWidth(), Semantic.Constraint) { onState(state.copy(destination = Destination.MEMORY, memoryTab = 1)) }
-            MetricCard("OPEN QUESTIONS", questions.toString(), "Still unresolved", Modifier.fillMaxWidth(), Semantic.Neutral) { onState(state.copy(destination = Destination.MEMORY, memoryTab = 3)) }
+            MetricCard("CONSTRAINTS", constraints.toString(), "Non-negotiables", Modifier.fillMaxWidth(), Semantic.Constraint) { onState(state.copy(destination = Destination.MEMORY, memoryTab = 2)) }
+            MetricCard("OPEN QUESTIONS", questions.toString(), "Still unresolved", Modifier.fillMaxWidth(), Semantic.Neutral) { onState(state.copy(destination = Destination.MEMORY, memoryTab = 4)) }
             MetricCard("DRIFT ALERTS", alerts.toString(), "Needs inspection", Modifier.fillMaxWidth(), if (alerts > 0) Semantic.Drift else Semantic.Neutral) { onState(state.copy(destination = Destination.REVIEW)) }
           } else {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-              MetricCard("DECISIONS", decisions.toString(), "Established & proposed", Modifier.weight(1f), Semantic.Confirmed) { onState(state.copy(destination = Destination.MEMORY, memoryTab = 0)) }
-              MetricCard("CONSTRAINTS", constraints.toString(), "Non-negotiables", Modifier.weight(1f), Semantic.Constraint) { onState(state.copy(destination = Destination.MEMORY, memoryTab = 1)) }
+              MetricCard("DECISIONS", decisions.toString(), "Established & proposed", Modifier.weight(1f), Semantic.Confirmed) { onState(state.copy(destination = Destination.MEMORY, memoryTab = 1)) }
+              MetricCard("CONSTRAINTS", constraints.toString(), "Non-negotiables", Modifier.weight(1f), Semantic.Constraint) { onState(state.copy(destination = Destination.MEMORY, memoryTab = 2)) }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-              MetricCard("OPEN QUESTIONS", questions.toString(), "Still unresolved", Modifier.weight(1f), Semantic.Neutral) { onState(state.copy(destination = Destination.MEMORY, memoryTab = 3)) }
+              MetricCard("OPEN QUESTIONS", questions.toString(), "Still unresolved", Modifier.weight(1f), Semantic.Neutral) { onState(state.copy(destination = Destination.MEMORY, memoryTab = 4)) }
               MetricCard("DRIFT ALERTS", alerts.toString(), "Needs inspection", Modifier.weight(1f), if (alerts > 0) Semantic.Drift else Semantic.Neutral) { onState(state.copy(destination = Destination.REVIEW)) }
             }
           }
