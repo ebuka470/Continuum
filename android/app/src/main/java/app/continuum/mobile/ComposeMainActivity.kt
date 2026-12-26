@@ -102,17 +102,17 @@ private val Context.continuumDataStore by preferencesDataStore(name = "continuum
 private val ONBOARDING_COMPLETE = booleanPreferencesKey("onboarding_complete")
 
 private val LightScheme = lightColorScheme(
-  primary = Color(0xFF4263EB), onPrimary = Color.White,
+  primary = FlowColors.blue, onPrimary = Color.White,
   primaryContainer = Color(0xFFE8EDFF), onPrimaryContainer = Color(0xFF182B72),
-  secondary = Color(0xFF27BDAE), onSecondary = Color(0xFF062B2A),
+  secondary = FlowColors.teal, onSecondary = Color(0xFF062B2A),
   secondaryContainer = Color(0xFFDDF7F3), onSecondaryContainer = Color(0xFF123F3C),
-  tertiary = Color(0xFFA66B12), onTertiary = Color.White,
-  tertiaryContainer = Color(0xFFFFF2D8), onTertiaryContainer = Color(0xFF49310A),
-  background = Color(0xFFF4F7FB), onBackground = Color(0xFF182235),
-  surface = Color(0xFFFFFFFF), onSurface = Color(0xFF182235),
-  surfaceVariant = Color(0xFFEAF0F7), onSurfaceVariant = Color(0xFF46546A),
-  outline = Color(0xFFC9D4E2), outlineVariant = Color(0xFFE1E8F0),
-  error = Color(0xFFC34242), onError = Color.White
+  tertiary = FlowColors.warning, onTertiary = Color.White,
+  tertiaryContainer = FlowColors.warningContainer, onTertiaryContainer = Color(0xFF49310A),
+  background = FlowColors.lightCanvas, onBackground = FlowColors.lightText,
+  surface = FlowColors.lightSurface, onSurface = FlowColors.lightText,
+  surfaceVariant = FlowColors.lightSurfaceSoft, onSurfaceVariant = FlowColors.lightTextSecondary,
+  outline = FlowColors.lightBorderStrong, outlineVariant = FlowColors.lightBorder,
+  error = FlowColors.error, onError = Color.White
 )
 private val DarkScheme = darkColorScheme(
   primary = Color(0xFF9BACFF), onPrimary = Color(0xFF101A32),
@@ -121,11 +121,11 @@ private val DarkScheme = darkColorScheme(
   secondaryContainer = Color(0xFF173F43), onSecondaryContainer = Color(0xFFDDF7F3),
   tertiary = Color(0xFFF0BD62), onTertiary = Color(0xFF49391F),
   tertiaryContainer = Color(0xFF49391F), onTertiaryContainer = Color(0xFFFFE6B5),
-  background = Color(0xFF111B2E), onBackground = Color(0xFFF2F6FC),
-  surface = Color(0xFF182235), onSurface = Color(0xFFF2F6FC),
-  surfaceVariant = Color(0xFF26354C), onSurfaceVariant = Color(0xFFCBD5E3),
-  outline = Color(0xFF465A75), outlineVariant = Color(0xFF33445D),
-  error = Color(0xFFFF8585), onError = Color(0xFF4A292F)
+  background = Color(0xFF111B2E), onBackground = FlowColors.darkText,
+  surface = FlowColors.lightText, onSurface = FlowColors.darkText,
+  surfaceVariant = FlowColors.darkSurfaceSoft, onSurfaceVariant = FlowColors.darkTextSecondary,
+  outline = FlowColors.darkBorderStrong, outlineVariant = FlowColors.darkBorder,
+  error = FlowColors.errorDark, onError = Color(0xFF4A292F)
 )
 
 private enum class Destination(val label: String) {
@@ -633,7 +633,7 @@ private fun ContinuumRoot(
           supportingContent = { Text(if (workspace.id == state.selectedWorkspaceId) "Current workspace" else "Open workspace") },
           leadingContent = { Icon(Icons.Outlined.AccountTree, null, tint = MaterialTheme.colorScheme.primary) },
           trailingContent = { if (workspace.id == state.selectedWorkspaceId) Icon(Icons.Outlined.CheckCircle, null, tint = MaterialTheme.colorScheme.secondary) },
-          modifier = Modifier.clip(RoundedCornerShape(16.dp)).clickable {
+          modifier = Modifier.clip(RoundedCornerShape(FlowDimensions.radiusMedium)).clickable {
             onState(state.copy(workspaceSheet = false, selectedWorkspaceId = workspace.id, selectedWorkspaceName = workspace.name))
             onRefresh()
           }
@@ -1265,12 +1265,12 @@ private fun MetricCard(label: String, value: String, detail: String, modifier: M
 @Composable
 private fun FlowCard(content: @Composable ColumnScope.() -> Unit) {
   Surface(
-    shape = RoundedCornerShape(18.dp),
+    shape = RoundedCornerShape(FlowDimensions.radiusLarge),
     color = MaterialTheme.colorScheme.surface,
     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     tonalElevation = 0.dp,
     modifier = Modifier.fillMaxWidth()
-  ) { Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp), content = content) }
+  ) { Column(Modifier.padding(FlowDimensions.cardPadding), verticalArrangement = Arrangement.spacedBy(FlowDimensions.cardGap), content = content) }
 }
 
 @Composable
