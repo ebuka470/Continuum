@@ -187,6 +187,7 @@ async function refreshWorkspace() {
   $("stat-questions").textContent = (result.open_questions || []).filter(x => x.status === "open").length;
   $("stat-drift").textContent = (result.drift_alerts || []).length;
   renderDecisions(decisions);
+  renderWorkspaceMap(w, result);
   renderAttention(decisions, result.open_questions || [], result.drift_alerts || []);
   renderRecords("constraint-list", result.constraints, x => x.title, x => x.description);
   renderRecords("rejected-list", result.rejected_options, x => x.title, x => (x.reason || x.description));
@@ -195,6 +196,50 @@ async function refreshWorkspace() {
   renderDrift(result.drift_alerts || []);
   await Promise.all([loadCandidates(), loadHistory(), loadDevices(), loadConnections(), loadContextPacks()]);
 }
+
+function renderWorkspaceMap(workspace, state) {
+  const target = $("workspace-map");
+  if (!target) return;
+  target.replaceChildren();
+
+  const hub = node("div", "map-hub");
+  const hubCopy = node("div", "map-hub-copy");
+  hubCopy.append(node("span", "map-kicker", "ACTIVE WORKSPACE"), node("strong", "", workspace.name || "Workspace"));
+  hub.append(hubCopy, node("span", "map-version", "STATE V" + (workspace.state_version ?? "—")));
+  target.append(hub);
+
+  const groups = [
+    {key:"decisions", title:"Decisions", note:"confirmed and proposed"},
+    {key:"constraints", title:"Constraints", note:"project boundaries"},
+    {key:"open_questions", title:"Open questions", note:"items awaiting resolution"},
+    {key:"rejected_options", title:"Rejected options", note:"alternatives retained for context"},
+    {key:"implementation_state", title:"Implementation", note:"work in progress"},
+    {key:"drift_alerts", title:"Drift alerts", note:"open conflicts to review"}
+  ];
+  const grid = node("div", "map-groups");
+  for (const group of groups) {
+    const items = Array.isArray(state[group.key]) ? state[group.key] : [];
+    const card = node("article", "map-node");
+    const head = node("div", "map-node-head");
+    head.append(node("h3", "", group.title), node("span", "map-count", String(items.length)));
+    card.append(head, node("p", "map-node-note", group.note));
+    if (!items.length) {
+      card.append(node("p", "map-empty", "No records yet"));
+    } else {
+      const samples = node("ul", "map-samples");
+      for (const item of items.slice(0, 2)) {
+        const title = item.title || item.question || item.name || "Untitled record";
+        const status = item.status ? " · " + item.status : "";
+        samples.append(node("li", "", title + status));
+      }
+      card.append(samples);
+      if (items.length > 2) card.append(node("p", "map-more", "+" + (items.length - 2) + " more records"));
+    }
+    grid.append(card);
+  }
+  target.append(grid);
+}
+
 function renderAttention(decisions, questions, drift) {
   const target = $("attention-list");
   const count = $("attention-count");
