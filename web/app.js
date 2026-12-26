@@ -62,6 +62,10 @@ function formatContextPack(pack) {
     "## Working rules",
     ...(pack.operating_rules || []).map(rule => "- " + rule),
     "",
+    "## Why these records were included",
+    pack.provenance?.selection_method || "Selection details are unavailable for this snapshot.",
+    ...(pack.provenance?.records?.length ? pack.provenance.records.map(source => "- " + source.label + " — " + source.source_table + " · " + source.record_id + " · " + source.reason) : ["- Source-level manifest unavailable for this snapshot."]),
+    "",
     "## Provenance",
     pack.provenance_note || "Check the source records before making consequential changes.",
     "",
@@ -189,7 +193,7 @@ async function refreshWorkspace() {
   renderQuestions(result.open_questions || []);
   renderImplementation(result.implementation_state || []);
   renderDrift(result.drift_alerts || []);
-  await Promise.all([loadCandidates(), loadHistory(), loadDevices()]);
+  await Promise.all([loadCandidates(), loadHistory(), loadDevices(), loadContextPacks()]);
 }
 function renderAttention(decisions, questions, drift) {
   const target = $("attention-list");
@@ -414,11 +418,45 @@ $("decision-form").addEventListener("submit",async e=>{e.preventDefault();try{aw
 $("constraint-form").addEventListener("submit",async e=>{e.preventDefault();try{await api("/api/constraints",{method:"POST",body:JSON.stringify({workspace_id:workspaceId,title:$("constraint-title").value.trim(),description:$("constraint-description").value,is_hard:true})});e.target.reset();notify("Constraint added.");await refreshWorkspace();}catch(err){notify(err.message,true);}});
 $("question-form").addEventListener("submit",async e=>{e.preventDefault();try{await api("/api/open-questions",{method:"POST",body:JSON.stringify({workspace_id:workspaceId,question:$("question-text").value.trim(),context:$("question-context").value})});e.target.reset();notify("Question added.");await refreshWorkspace();}catch(err){notify(err.message,true);}});
 $("implementation-form").addEventListener("submit",async e=>{e.preventDefault();try{await api("/api/implementation-items",{method:"POST",body:JSON.stringify({workspace_id:workspaceId,title:$("implementation-title").value.trim(),description:$("implementation-description").value})});e.target.reset();notify("Work item added.");await refreshWorkspace();}catch(err){notify(err.message,true);}});
-$("pack-form").addEventListener("submit",async e=>{e.preventDefault();const submit=e.submitter;submit.disabled=true;try{const result=await api("/api/context/pack",{method:"POST",body:JSON.stringify({workspace_id:workspaceId,task:$("pack-task").value.trim(),target_platform:$("pack-target").value})});const pack=result.content;$("pack-content").value=formatContextPack(pack);$("pack-meta").textContent="State v"+(pack.workspace?.state_version??"—")+" · "+(pack.confirmed_decisions?.length||0)+" confirmed decisions · "+(pack.unresolved_questions?.length||0)+" open questions · Generated for "+(pack.target_platform||"any assistant");$("pack-result").hidden=false;notify("Context handoff generated. Edit the draft before copying or sharing.");}catch(err){notify(err.message,true);}finally{submit.disabled=false;}});
+$("pack-form").addEventListener("submit",async e=>{e.preventDefault();const submit=e.submitter;submit.disabled=true;try{const result=await api("/api/context/pack",{method:"POST",body:JSON.stringify({workspace_id:workspaceId,task:$("pack-task").value.trim(),target_platform:$("pack-target").value})});const pack=result.content;$("pack-content").value=formatContextPack(pack);$("pack-meta").textContent="State v"+(result.context_pack?.state_version??pack.workspace?.state_version??"—")+" · "+(pack.confirmed_decisions?.length||0)+" confirmed decisions · "+(pack.unresolved_questions?.length||0)+" open questions · "+(pack.provenance?.records?.length||0)+" source records";$("pack-result").hidden=false;await loadContextPacks();notify("Context handoff generated. Its sources and snapshot are saved for review.");}catch(err){notify(err.message,true);}finally{submit.disabled=false;}});
 $("copy-pack").addEventListener("click",async()=>{try{await navigator.clipboard.writeText($("pack-content").value);notify("Context pack copied.");}catch(e){notify("Clipboard access was blocked. Select and copy the text manually.",true);}});
+function packSummary(pack) {
+  const created = pack.created_at ? new Date(pack.created_at).toLocaleString() : "Saved snapshot";
+  return created + " · State v" + pack.state_version + " · " + (pack.target_platform || "generic") + " · ~" + (pack.token_estimate || 0) + " tokens";
+}
+function showPackSnapshot(item) {
+  const pack = item.content || {};
+  $("pack-content").value = formatContextPack(pack);
+  $("pack-meta").textContent = packSummary(item) + " · " + (pack.provenance?.records?.length || 0) + " source records";
+  $("pack-result").hidden = false;
+  $("pack-result").scrollIntoView({behavior:"smooth",block:"nearest"});
+  notify("Loaded a saved handoff snapshot. Review it before copying.");
+}
+async function loadContextPacks() {
+  if (!workspaceId) return;
+  const result = await api("/api/context/packs/" + encodeURIComponent(workspaceId) + "?limit=20");
+  const target = $("pack-history-list");
+  target.replaceChildren();
+  if (!result.context_packs?.length) return empty(target, "No saved handoffs yet. Generate one for a task to start the history.");
+  for (const item of result.context_packs) {
+    const card = node("article","record pack-history-item");
+    const top = node("div","record-top");
+    top.append(node("h3","",item.task || "Untitled handoff"),pill("state v" + item.state_version));
+    card.append(top,node("p","",packSummary(item)));
+    const actions = node("div","record-actions");
+    const view = node("button","secondary","Preview snapshot");
+    view.type = "button";
+    view.addEventListener("click",()=>showPackSnapshot(item));
+    actions.append(view);
+    card.append(actions);
+    target.append(card);
+  }
+}
+
 $("refresh-candidates").addEventListener("click",async()=>{try{await loadCandidates();notify("Suggestions refreshed.");}catch(e){notify(e.message,true);}});
 $("check-drift").addEventListener("click",async()=>{try{const r=await api("/api/drift/check",{method:"POST",body:JSON.stringify({workspace_id:workspaceId,source_platform:"user"})});notify(r.created+" new conflict(s) found.");await refreshWorkspace();}catch(e){notify(e.message,true);}});
 $("refresh-history").addEventListener("click",async()=>{try{await loadHistory();notify("History refreshed.");}catch(e){notify(e.message,true);}});
+$("refresh-packs").addEventListener("click",async()=>{try{await loadContextPacks();notify("Handoff history refreshed.");}catch(e){notify(e.message,true);}});
 $("refresh-devices").addEventListener("click",async()=>{try{await loadDevices();notify("Connected devices refreshed.");}catch(e){notify(e.message,true);}});
 
 // Installable web app: cache only the static shell; authenticated API data is never cached.
