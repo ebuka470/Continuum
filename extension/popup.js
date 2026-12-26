@@ -14,9 +14,14 @@ function confirmFlow(message, title = "Review before sending", actionLabel = "Ap
     const panel = document.createElement("div");
     panel.className = "flow-dialog-panel";
     const heading = document.createElement("h2");
+    heading.id = "flow-dialog-title";
     heading.textContent = title;
     const copy = document.createElement("p");
+    copy.id = "flow-dialog-description";
     copy.textContent = message;
+    dialog.setAttribute("aria-labelledby", heading.id);
+    dialog.setAttribute("aria-describedby", copy.id);
+    const previousFocus = document.activeElement;
     const actions = document.createElement("div");
     actions.className = "flow-dialog-actions";
     const cancel = document.createElement("button");
@@ -34,13 +39,14 @@ function confirmFlow(message, title = "Review before sending", actionLabel = "Ap
       done = true;
       dialog.close();
       dialog.remove();
+      if (previousFocus && typeof previousFocus.focus === "function") previousFocus.focus();
       resolve(value);
     };
     cancel.addEventListener("click", () => finish(false));
     approve.addEventListener("click", () => finish(true));
     dialog.addEventListener("cancel", event => { event.preventDefault(); finish(false); });
     dialog.showModal();
-    approve.focus();
+    cancel.focus();
   });
 }
 
@@ -280,8 +286,12 @@ $("build-pack").addEventListener("click", async () => {
 });
 
 $("copy-pack").addEventListener("click", async () => {
-  await navigator.clipboard.writeText($("pack-content").value);
-  status("Context pack copied.");
+  try {
+    await navigator.clipboard.writeText($("pack-content").value);
+    status("Context pack copied.");
+  } catch {
+    status("Clipboard access was blocked. Select and copy the context pack manually.", true);
+  }
 });
 
 (async () => {
