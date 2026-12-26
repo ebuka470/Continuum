@@ -28,6 +28,33 @@ function node(tag, className, text) {
   return el;
 }
 function empty(target, message) { target.replaceChildren(node("p", "empty", message)); }
+function recordTimestamp(item) {
+  for (const key of ["updated_at","created_at","changed_at","resolved_at","last_seen_at","timestamp"]) {
+    const value=item?.[key]; if(value && Number.isFinite(Date.parse(value))) return Date.parse(value);
+  }
+  return 0;
+}
+function sortRecent(items) { return [...(items || [])].sort((a,b)=>recordTimestamp(b)-recordTimestamp(a)); }
+function openRecordDetails(item, category) {
+  const dialog=node("dialog","profile-dialog record-detail-dialog");
+  const panel=node("div","profile-dialog-panel");
+  panel.append(node("p","eyebrow",category.toUpperCase()),node("h2","",item.title || item.question || item.name || "Memory record"));
+  const fields=[
+    ["Status",item.status],["Description",item.description],["Reason",item.reason],
+    ["Constraint type",item.is_hard===true?"Hard constraint":item.is_hard===false?"Soft constraint":""],
+    ["Category",item.category],["Context",item.context],["Source",item.source_platform],
+    ["Created",item.created_at],["Last updated",item.updated_at],["Version",item.version]
+  ];
+  for(const [label,value] of fields) if(value!==undefined && value!==null && String(value).trim()!=="") {
+    const section=node("section","record-detail-field");
+    section.append(node("strong","",label),node("p","",label.endsWith("at") && Number.isFinite(Date.parse(value))?new Date(value).toLocaleString():String(value)));
+    panel.append(section);
+  }
+  const close=node("button","primary","Done");close.type="button";
+  const actions=node("div","profile-dialog-actions");actions.append(close);panel.append(actions);dialog.append(panel);
+  document.body.append(dialog);dialog.addEventListener("close",()=>dialog.remove(),{once:true});
+  close.addEventListener("click",()=>dialog.close());dialog.showModal();close.focus();
+}
 
 function confirmFlow(message, title = "Confirm this change", actionLabel = "Continue") {
   return new Promise(resolve => {
@@ -228,6 +255,7 @@ function syncProfileMenu() {
   $("profile-theme-label").textContent=document.documentElement.dataset.theme==="dark"?"Dark":"Light";
 }
 function signedIn(show) {
+  $("session-restore-view").hidden = true;
   $("login-view").hidden = show;
   $("app-view").hidden = !show;
   $("sign-out").hidden = !show;
@@ -257,8 +285,9 @@ async function refreshWorkspace() {
   renderQuestions(result.open_questions || []);
   renderImplementation(result.implementation_state || []);
   renderDrift(result.drift_alerts || []);
-  await Promise.all([loadCandidates(), loadHistory(), loadDevices(), loadConnections(), loadContextPacks()]);
-  renderDrift(result.drift_alerts || []);
+  void Promise.all([loadCandidates(), loadHistory(), loadDevices(), loadConnections(), loadContextPacks()])
+    .then(()=>renderDrift(result.drift_alerts || []))
+    .catch(error=>notify("Some workspace details are still loading: "+error.message,true));
 }
 
 function renderWorkspaceMap(workspace, state) {
@@ -341,25 +370,27 @@ function renderAttention(decisions, questions, drift) {
 function renderRecords(id, items, title, description) {
   const target = $(id); target.replaceChildren();
   if (!items?.length) return empty(target, "Nothing recorded here yet.");
-  for (const item of items) {
+  for (const item of sortRecent(items)) {
     const card = node("article","record");
     const top = node("div","record-top");
-    top.append(node("h3","",title(item)));
+    const open=node("button","record-open",title(item));open.type="button";
+    open.addEventListener("click",()=>openRecordDetails(item,id.replace("-list","")));
+    top.append(open);
     if (item.is_hard !== undefined) top.append(pill(item.is_hard ? "hard" : "soft"));
     card.append(top);
     if (description(item)) card.append(node("p","",description(item)));
-    target.append(card);
+    const view=node("button","quiet record-view","View details");view.type="button";view.addEventListener("click",()=>openRecordDetails(item,id.replace("-list","")));
+    card.append(view);target.append(card);
   }
 }
 function renderDecisions(items) {
   const target = $("decision-list"); target.replaceChildren();
   if (!items.length) return empty(target,"No decisions yet. Propose the first one.");
-  const order = ["proposed","confirmed","rejected","superseded"];
-  items.sort((a,b) => order.indexOf(a.status)-order.indexOf(b.status));
-  for (const item of items) {
+  for (const item of sortRecent(items)) {
     const card = node("article","record");
     const top = node("div","record-top");
-    const title = node("h3","",item.title);
+    const title = node("button","record-open",item.title);title.type="button";
+    title.addEventListener("click",()=>openRecordDetails(item,"decision"));
     top.append(title,pill(item.status));
     card.append(top);
     if (item.description) card.append(node("p","",item.description));
@@ -457,10 +488,10 @@ async function loadCandidates() {
 }
 function renderQuestions(items) {
   const target=$("question-list");target.replaceChildren();
-  const open=items.filter(x=>x.status==="open");
+  const open=sortRecent(items.filter(x=>x.status==="open"));
   if(!open.length)return empty(target,"No open questions.");
   for(const item of open){
-    const card=node("article","record");card.append(node("h3","",item.question));
+    const card=node("article","record");const heading=node("button","record-open",item.question);heading.type="button";heading.addEventListener("click",()=>openRecordDetails(item,"open question"));card.append(heading);
     if(item.context)card.append(node("p","",item.context));
     const done=node("button","quiet","Mark resolved");done.className="quiet";
     done.addEventListener("click",async()=>{try{await api("/api/open-questions/"+item.id,{method:"PATCH",body:JSON.stringify({status:"resolved"})});notify("Question resolved.");await refreshWorkspace();}catch(e){notify(e.message,true);}});
@@ -470,8 +501,8 @@ function renderQuestions(items) {
 function renderImplementation(items) {
   const target=$("implementation-list");target.replaceChildren();
   if(!items.length)return empty(target,"No implementation items.");
-  for(const item of items){
-    const card=node("article","record");const top=node("div","record-top");top.append(node("h3","",item.title),pill(item.status));card.append(top);
+  for(const item of sortRecent(items)){
+    const card=node("article","record");const top=node("div","record-top");const heading=node("button","record-open",item.title);heading.type="button";heading.addEventListener("click",()=>openRecordDetails(item,"implementation"));top.append(heading,pill(item.status));card.append(top);
     if(item.description)card.append(node("p","",item.description));
     const select=node("select");for(const s of ["not_started","in_progress","blocked","completed"]){const o=node("option","",s.replace("_"," "));o.value=s;o.selected=s===item.status;select.append(o);}
     select.addEventListener("change",async()=>{try{await api("/api/implementation-items/"+item.id,{method:"PATCH",body:JSON.stringify({status:select.value})});notify("Work item updated.");await refreshWorkspace();}catch(e){notify(e.message,true);}});
@@ -481,9 +512,9 @@ function renderImplementation(items) {
 function renderDrift(items) {
   const target=$('drift-list');target.replaceChildren();
   if(!items.length)return empty(target,'No open conflicts detected.');
-  for(const item of items){
+  for(const item of sortRecent(items)){
     const card=node('article','record');
-    card.append(node('h3','',item.title || ((item.category || 'Project') + ' conflict')));
+    const heading=node('button','record-open',item.title || ((item.category || 'Project') + ' conflict'));heading.type='button';heading.addEventListener('click',()=>openRecordDetails(item,'drift alert'));card.append(heading);
     card.append(node('p','',item.explanation || item.description || 'A new suggestion may conflict with a confirmed decision.'));
     const actions=node('div','record-actions');
     const compare=node('button','quiet','Compare');
@@ -856,7 +887,18 @@ $("theme-toggle")?.addEventListener("click", () => {
   applyTheme(next);syncProfileMenu();
 });
 
-async function restoreSession(){if(!refreshToken)return;try{await refreshSession();signedIn(true);try{await registerDevice();}catch{}await loadWorkspaces();}catch(error){signedIn(false);notify(error.message || "Could not restore your session. Check your connection and try again.",true);}}
+async function restoreSession(){
+  if(!refreshToken){$("session-restore-view").hidden=true;$("login-view").hidden=false;return;}
+  $("session-restore-view").hidden=false;$("login-view").hidden=true;
+  try{
+    await refreshSession();signedIn(true);
+    try{await registerDevice();}catch{}
+    await loadWorkspaces();
+  }catch(error){
+    $("session-restore-view").hidden=true;signedIn(false);
+    notify(error.message || "Could not restore your session. Check your connection and try again.",true);
+  }
+}
 void restoreSession();
 const oauthReturn = new URLSearchParams(location.search);
 if (oauthReturn.has("connection")) {
