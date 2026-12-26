@@ -141,19 +141,51 @@ export function parseSharedConversation(html: string, provider: SharedProvider):
     if (Array.isArray(value)) { for (const child of value) visit(child, depth + 1); return; }
     const item = value as Record<string, unknown>;
     const author = item.author && typeof item.author === 'object' ? item.author as Record<string, unknown> : {};
-    const role = String(author.role || item.role || item.speaker || '');
-    const body = item.content ?? item.message ?? item.text;
-    if (body !== undefined && ['user','assistant','system'].includes(role.toLowerCase())) add(role, body);
+    const rawRole = String(author.role || item.role || item.speaker || item.sender || '');
+    const role = ({ human: 'user', model: 'assistant', bot: 'assistant' } as Record<string, string>)[rawRole.toLowerCase()] || rawRole.toLowerCase();
+    const body = item.content ?? item.message ?? item.text ?? item.parts;
+    if (body !== undefined && ['user','assistant','system'].includes(role)) add(role, body);
     for (const [key, child] of Object.entries(item)) {
       if (key !== 'content' && key !== 'message' && key !== 'text') visit(child, depth + 1);
     }
   };
-  for (const match of html.matchAll(/<script[^>]*(?:type=["']application\/json["']|id=["']__NEXT_DATA__["'])[^>]*>([\s\S]*?)<\/script>/gi)) {
-    try { visit(JSON.parse(match[1] || '')); } catch { /* Ignore non-JSON provider script payloads. */ }
+  // Provider share pages move their hydration payloads between script IDs and
+  // application/json blocks. Inspect bounded inline JSON scripts, not just
+  // Next.js's legacy __NEXT_DATA__ container.
+  for (const match of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {
+    const attributes = match[1] || '';
+    const source = (match[2] || '').trim();
+    if (!source || source.length > 2_000_000) continue;
+    const looksLikeJson = /(?:application\/json|application\/ld\+json)/i.test(attributes) ||
+      /__NEXT_DATA__|initial-state|hydration|shared.*conversation|conversation.*data/i.test(attributes) ||
+      source.startsWith('{') || source.startsWith('[');
+    if (looksLikeJson) {
+      try { visit(JSON.parse(source)); } catch { /* Provider may wrap JSON in executable JS. */ }
+    }
+    // Next.js App Router streams serialized React data in these flight chunks.
+    for (const flight of source.matchAll(/self\.__next_f\.push\(\[1,("(?:\\.|[^"\\])*")\]\)/g)) {
+      try {
+        const decoded = JSON.parse(flight[1] || '""');
+        for (const embedded of decoded.matchAll(/\{(?:[^{}]|\{[^{}]*\}){20,}\}/g)) {
+          try { visit(JSON.parse(embedded[0])); } catch { /* Ignore non-message flight records. */ }
+        }
+      } catch { /* Ignore malformed flight chunks. */ }
+    }
   }
+
+  // Some providers render message roles directly into server HTML.
   if (!messages.length) {
-    const body = decodeEntities(html.replace(/<(script|style|noscript)[^>]*>[\s\S]*?<\/\1>/gi, ' ')
-      .replace(/<(br|\/p|\/div|\/article|\/section|\/li)[^>]*>/gi, '\n')
+    for (const match of html.matchAll(/<(?:article|div|section)[^>]*data-message-author-role=["'](user|assistant)["'][^>]*>([\s\S]*?)<\/(?:article|div|section)>/gi)) {
+      const text = decodeEntities((match[2] || '').replace(/<(script|style|noscript)[^>]*>[\s\S]*?<\/\1>/gi, ' ')
+        .replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')).trim();
+      if (text) add(match[1] || 'assistant', text);
+    }
+  }
+
+  if (!messages.length) {
+    const main = html.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i)?.[1] || html;
+    const body = decodeEntities(main.replace(/<(script|style|noscript|nav|footer)[^>]*>[\s\S]*?<\/\1>/gi, ' ')
+      .replace(/<(br|\/p|\/div|\/article|\/section|\/li|\/h[1-6])[^>]*>/gi, '\n')
       .replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')).trim();
     if (body.length > 120) add('assistant', body);
   }
