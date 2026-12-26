@@ -7,6 +7,9 @@ import android.content.Intent
 import android.os.Bundle
 import android.view.HapticFeedbackConstants
 import android.view.View
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.preferencesDataStore
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -75,6 +78,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -85,6 +89,9 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.Duration
+
+private val Context.continuumDataStore by preferencesDataStore(name = "continuum_settings")
+private val ONBOARDING_COMPLETE = booleanPreferencesKey("onboarding_complete")
 
 private val LightScheme = lightColorScheme(
   primary = Color(0xFF2B4C7E), onPrimary = Color.White,
@@ -204,6 +211,10 @@ class ComposeMainActivity : ComponentActivity() {
       }
     }
     val saved = vault.refreshToken()
+    lifecycleScope.launch {
+      val completed = continuumDataStore.data.first()[ONBOARDING_COMPLETE] ?: false
+      if (saved.isNullOrBlank() && completed) ui = ui.copy(stage = EntryStage.AUTH)
+    }
     if (!saved.isNullOrBlank()) restoreSession(saved)
   }
 
@@ -595,6 +606,7 @@ private fun ContinuumRoot(
 @Composable
 private fun OnboardingScreen(state: UiState, onState: (UiState) -> Unit) {
   val context = LocalContext.current
+  val scope = rememberCoroutineScope()
   val pages = listOf(
     "Your work should remember where you left off." to "Continuum keeps project decisions, constraints and next steps together, so moving between AI assistants does not mean starting over.",
     "Your context stays under your control." to "Nothing is silently collected from other apps. You choose what to share, review what Continuum extracts, and approve changes before they become part of project memory.",
@@ -659,6 +671,7 @@ private fun OnboardingScreen(state: UiState, onState: (UiState) -> Unit) {
       if (state.onboardingPage < 2) onState(state.copy(onboardingPage = state.onboardingPage + 1))
       else {
         context.getSharedPreferences("continuum", Context.MODE_PRIVATE).edit().putStringSet("selected_ai_tools", state.aiTargets).apply()
+        scope.launch { context.continuumDataStore.edit { it[ONBOARDING_COMPLETE] = true } }
         onState(state.copy(stage = EntryStage.AUTH, authMode = "signup"))
       }
     }, modifier = Modifier.fillMaxWidth().height(54.dp)) { Text(if (state.onboardingPage == 2) "Continue to account" else "Continue") }
