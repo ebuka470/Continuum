@@ -6,10 +6,15 @@ import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.view.HapticFeedbackConstants
+import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.material.ExperimentalMaterialApi
+import androidx.compose.material.pullrefresh.PullRefreshIndicator
+import androidx.compose.material.pullrefresh.pullRefresh
+import androidx.compose.material.pullrefresh.rememberPullRefreshState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
@@ -42,6 +47,7 @@ import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.SyncProblem
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -70,26 +76,32 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.UUID
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.Duration
 
 private val LightScheme = lightColorScheme(
-  primary = Color(0xFFA45F48), onPrimary = Color(0xFFFFFCF7),
-  secondary = Color(0xFF708574), onSecondary = Color(0xFFFFFFFF),
-  tertiary = Color(0xFF9A743B), onTertiary = Color(0xFFFFFFFF),
-  background = Color(0xFFF4F1EA), onBackground = Color(0xFF252821),
-  surface = Color(0xFFFAF8F3), onSurface = Color(0xFF252821),
-  surfaceVariant = Color(0xFFEAE6DD), onSurfaceVariant = Color(0xFF5F6259),
-  outline = Color(0xFFDAD5CA), outlineVariant = Color(0xFFE7E2D8),
-  error = Color(0xFFB76C63), onError = Color.White
+  primary = Color(0xFF2B4C7E), onPrimary = Color.White,
+  primaryContainer = Color(0xFFE4ECF7), onPrimaryContainer = Color(0xFF1C3558),
+  secondary = Color(0xFF2B4C7E), onSecondary = Color.White,
+  tertiary = Color(0xFF8A5300), onTertiary = Color.White,
+  background = Color(0xFFF7F5F2), onBackground = Color(0xFF1C1B18),
+  surface = Color(0xFFFFFFFF), onSurface = Color(0xFF1C1B18),
+  surfaceVariant = Color(0xFFEFECE7), onSurfaceVariant = Color(0xFF656058),
+  outline = Color(0xFFE7E2DC), outlineVariant = Color(0xFFE7E2DC),
+  error = Color(0xFFB42318), onError = Color.White
 )
 private val DarkScheme = darkColorScheme(
-  primary = Color(0xFFD09275), onPrimary = Color(0xFF29150F),
-  secondary = Color(0xFFA5B9A3), onSecondary = Color(0xFF172219),
-  tertiary = Color(0xFFD8B77A), onTertiary = Color(0xFF2B2110),
-  background = Color(0xFF171B18), onBackground = Color(0xFFF0EEE5),
-  surface = Color(0xFF202722), onSurface = Color(0xFFF0EEE5),
-  surfaceVariant = Color(0xFF2B352E), onSurfaceVariant = Color(0xFFC9CEC3),
-  outline = Color(0xFF465047), outlineVariant = Color(0xFF39443B),
-  error = Color(0xFFD58B81), onError = Color(0xFF2A100D)
+  primary = Color(0xFF9BB8E2), onPrimary = Color(0xFF10233E),
+  primaryContainer = Color(0xFF263D5D), onPrimaryContainer = Color(0xFFDCE8F8),
+  secondary = Color(0xFF9BB8E2), onSecondary = Color(0xFF10233E),
+  tertiary = Color(0xFFE4B96F), onTertiary = Color(0xFF352400),
+  background = Color(0xFF171B22), onBackground = Color(0xFFF0EEE9),
+  surface = Color(0xFF202630), onSurface = Color(0xFFF0EEE9),
+  surfaceVariant = Color(0xFF303946), onSurfaceVariant = Color(0xFFC3CAD4),
+  outline = Color(0xFF485464), outlineVariant = Color(0xFF3A4655),
+  error = Color(0xFFFFB4AB), onError = Color(0xFF690005)
 )
 
 private enum class Destination(val label: String) {
@@ -97,7 +109,7 @@ private enum class Destination(val label: String) {
 }
 private enum class EntryStage { ONBOARDING, AUTH, WORKSPACE, APP }
 private data class Workspace(val id: String, val name: String)
-private data class RecordItem(val id: String, val title: String, val detail: String = "", val status: String = "")
+private data class RecordItem(val id: String, val title: String, val detail: String = "", val status: String = "", val metadata: String = "")
 
 private data class UiState(
   val stage: EntryStage = EntryStage.ONBOARDING,
@@ -145,6 +157,7 @@ class ComposeMainActivity : ComponentActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     enableEdgeToEdge()
+    window.decorView.systemUiVisibility = window.decorView.systemUiVisibility or View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
     val prefs = getSharedPreferences("continuum", Context.MODE_PRIVATE)
     ui = ui.copy(
       dark = prefs.getBoolean("dark_mode", false),
@@ -154,6 +167,10 @@ class ComposeMainActivity : ComponentActivity() {
       intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty() else ""
     if (shared.isNotBlank()) ui = ui.copy(captureText = shared.take(100000), status = "Shared text is ready for your review. It has not been uploaded.")
     setContent {
+      SideEffect {
+        val flags = window.decorView.systemUiVisibility
+        window.decorView.systemUiVisibility = if (!ui.dark) flags or View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR else flags and View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR.inv()
+      }
       ContinuumTheme(ui.dark) {
         ContinuumRoot(
           state = ui,
@@ -300,21 +317,24 @@ class ComposeMainActivity : ComponentActivity() {
     val versionArray = pair.second.optJSONArray("decision_versions") ?: JSONArray()
     val devices = (0 until deviceArray.length()).mapNotNull { i ->
       deviceArray.optJSONObject(i)?.let { obj ->
-        RecordItem(obj.optString("id", i.toString()), obj.optString("device_name", "Device"),
-          "${obj.optString("platform")} · Last active ${obj.optString("last_seen_at")}", "REGISTERED")
+        val platform = obj.optString("platform")
+        val deviceName = obj.optString("device_name", "Device")
+        val label = if (obj.optString("device_id") == deviceId) "$deviceName (This device)" else deviceName
+        RecordItem(obj.optString("id", i.toString()), label,
+          "$platform · Active ${humanTime(obj.optString("last_seen_at"))}", "REGISTERED")
       }
     }
     val history = (0 until eventArray.length()).mapNotNull { i ->
       eventArray.optJSONObject(i)?.let { obj ->
         RecordItem(obj.optString("id", i.toString()), obj.optString("summary", obj.optString("event_type", "Workspace activity")),
-          obj.optString("created_at"), obj.optString("event_type"))
+          humanTime(obj.optString("created_at")), obj.optString("event_type"))
       }
     } + (0 until versionArray.length()).mapNotNull { i ->
       versionArray.optJSONObject(i)?.let { obj ->
         RecordItem("version-$i", "Decision updated", obj.optString("change_reason", obj.optString("change_type", "Decision history")), obj.optString("changed_at"))
       }
     }
-    ui = ui.copy(devices = devices, history = history, busy = false)
+    ui = ui.copy(devices = devices.distinctBy { it.title.trim().lowercase() + "|" + it.detail.substringBefore(" ·").trim().lowercase() }, history = history, busy = false)
   }
 
   private fun resolveDrift(id: String, resolution: String) = launchWork {
@@ -432,13 +452,13 @@ private class ContinuumApi {
 @Composable
 private fun ContinuumTheme(dark: Boolean, content: @Composable () -> Unit) {
   val typography = Typography(
-    displaySmall = MaterialTheme.typography.displaySmall.copy(fontFamily = FontFamily.Serif, fontSize = 32.sp, lineHeight = 38.sp, fontWeight = FontWeight.Medium),
+    displaySmall = MaterialTheme.typography.displaySmall.copy(fontFamily = FontFamily.Default, fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.5).sp),
     headlineMedium = MaterialTheme.typography.headlineMedium.copy(fontSize = 25.sp, lineHeight = 31.sp, fontWeight = FontWeight.SemiBold),
     titleLarge = MaterialTheme.typography.titleLarge.copy(fontSize = 19.sp, fontWeight = FontWeight.SemiBold),
     titleMedium = MaterialTheme.typography.titleMedium.copy(fontSize = 16.sp, fontWeight = FontWeight.SemiBold),
     bodyLarge = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp, lineHeight = 23.sp),
     bodyMedium = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp, lineHeight = 20.sp),
-    labelSmall = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, letterSpacing = 1.1.sp, fontWeight = FontWeight.Bold)
+    labelSmall = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, letterSpacing = 0.8.sp, fontWeight = FontWeight.Medium)
   )
   MaterialTheme(colorScheme = if (dark) DarkScheme else LightScheme, typography = typography, content = content)
 }
@@ -506,8 +526,12 @@ private fun ContinuumRoot(
       Text(item.title, style = MaterialTheme.typography.headlineMedium)
       Text(item.detail.ifBlank { "No additional description was provided." }, style = MaterialTheme.typography.bodyLarge)
       Text("This action creates a proposed decision. It does not lock or confirm the rule.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-      Button(onClick = { onAcceptCandidate(item); reviewItem = null }, modifier = Modifier.fillMaxWidth()) { Text("Create proposed decision") }
-      OutlinedButton(onClick = { onDismissCandidate(item); reviewItem = null }, modifier = Modifier.fillMaxWidth()) { Text("Dismiss suggestion") }
+      if (item.status == "reject") {
+        OutlinedButton(onClick = { onDismissCandidate(item); reviewItem = null }, modifier = Modifier.fillMaxWidth()) { Text("Reject suggestion") }
+      } else {
+        Button(onClick = { onAcceptCandidate(item); reviewItem = null }, modifier = Modifier.fillMaxWidth()) { Text("Accept as proposed decision") }
+        OutlinedButton(onClick = { onDismissCandidate(item); reviewItem = null }, modifier = Modifier.fillMaxWidth()) { Text("Reject suggestion") }
+      }
       Spacer(Modifier.height(12.dp))
     }
   }
@@ -523,15 +547,22 @@ private fun ContinuumRoot(
             selected = selected,
             onClick = { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove); onState(state.copy(destination = destination)) },
             icon = {
-              Icon(when(destination) {
-                Destination.HOME -> Icons.Outlined.Home
-                Destination.MEMORY -> Icons.Outlined.AccountTree
-                Destination.REVIEW -> Icons.Outlined.FactCheck
-                Destination.CONNECT -> Icons.Outlined.Devices
-              }, contentDescription = destination.label)
+              Box {
+                Icon(when(destination) {
+                  Destination.HOME -> Icons.Outlined.Home
+                  Destination.MEMORY -> Icons.Outlined.AccountTree
+                  Destination.REVIEW -> Icons.Outlined.FactCheck
+                  Destination.CONNECT -> Icons.Outlined.Devices
+                }, contentDescription = destination.label)
+                val reviewCount = (state.state.optJSONArray("drift_alerts")?.length() ?: 0) + state.candidates.size
+                if (destination == Destination.REVIEW && reviewCount > 0) {
+                  Badge(Modifier.align(Alignment.TopEnd)) { Text(reviewCount.toString()) }
+                }
+              }
             },
             label = { Text(destination.label) },
-            alwaysShowLabel = true
+            alwaysShowLabel = true,
+            colors = NavigationBarItemDefaults.colors(indicatorColor = MaterialTheme.colorScheme.primaryContainer, selectedIconColor = MaterialTheme.colorScheme.primary, selectedTextColor = MaterialTheme.colorScheme.primary)
           )
         }
       }
@@ -655,7 +686,7 @@ private fun WorkspaceSetupScreen(state: UiState, onState: (UiState) -> Unit, onC
   }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterialApi::class)
 @Composable
 private fun MainWorkspaceScreen(
   state: UiState, onState: (UiState) -> Unit, onRefresh: () -> Unit, onLoadCandidates: () -> Unit, onLoadConnections: () -> Unit, onResolveDrift: (String, String) -> Unit,
@@ -663,39 +694,64 @@ private fun MainWorkspaceScreen(
   onToggleTheme: () -> Unit, onSignOut: () -> Unit, onOpenWorkspace: () -> Unit,
   onOpenNewItem: () -> Unit, onReview: (RecordItem) -> Unit
 ) {
-  val context = LocalContext.current
-  val haptics = LocalHapticFeedback.current
-  LaunchedEffect(state.destination, state.selectedWorkspaceId) { if (state.destination == Destination.CONNECT && state.selectedWorkspaceId.isNotBlank()) onLoadConnections() }
+  var menuExpanded by remember { mutableStateOf(false) }
+  LaunchedEffect(state.destination, state.selectedWorkspaceId) {
+    when (state.destination) {
+      Destination.CONNECT, Destination.MEMORY -> if (state.selectedWorkspaceId.isNotBlank()) onLoadConnections()
+      Destination.REVIEW -> onLoadCandidates()
+      else -> Unit
+    }
+  }
   Column(Modifier.fillMaxSize().imePadding()) {
-    CenterAlignedTopAppBar(
+    TopAppBar(
       title = {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-          Text("continuum", style = MaterialTheme.typography.titleLarge.copy(fontFamily = FontFamily.Serif))
-          Text(state.selectedWorkspaceName.ifBlank { "YOUR WORKSPACE" }.uppercase(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Column(Modifier.clickable(onClick = onOpenWorkspace)) {
+          Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(state.selectedWorkspaceName.ifBlank { "Your workspace" }, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.width(4.dp))
+            Text("▾", color = MaterialTheme.colorScheme.primary)
+          }
+          val workspace = state.state.optJSONObject("workspace")
+          val version = workspace?.optInt("state_version", 0) ?: 0
+          val updatedAt = workspace?.optString("updated_at").orEmpty()
+          val syncLabel = if (state.busy) "Syncing…" else if (updatedAt.isNotBlank()) "Synced ${humanTime(updatedAt)}" else "Synced"
+          Text("State v$version · $syncLabel", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
       },
-      navigationIcon = { IconButton(onClick = onOpenWorkspace) { Icon(Icons.Outlined.AccountTree, contentDescription = "Switch workspace") } },
       actions = {
-        IconButton(onClick = onRefresh) { Icon(Icons.Outlined.Refresh, contentDescription = "Refresh workspace") }
-        IconButton(onClick = onToggleTheme) { Icon(Icons.Outlined.MoreHoriz, contentDescription = "Appearance and more") }
+        Box {
+          IconButton(onClick = { menuExpanded = true }) { Icon(Icons.Outlined.MoreHoriz, contentDescription = "More options") }
+          DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+            DropdownMenuItem(text = { Text("Appearance") }, onClick = { menuExpanded = false; onToggleTheme() })
+            DropdownMenuItem(text = { Text("Switch workspace") }, onClick = { menuExpanded = false; onOpenWorkspace() })
+            DropdownMenuItem(text = { Text("Sign out") }, onClick = { menuExpanded = false; onSignOut() })
+          }
+        }
       },
-      colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = MaterialTheme.colorScheme.background)
+      colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
     )
-    Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
-      AnimatedContent(
-        targetState = state.destination,
-        label = "main-destination",
-        modifier = Modifier.fillMaxWidth().widthIn(max = 760.dp).fillMaxHeight()
-      ) { destination ->
-      when (destination) {
-        Destination.HOME -> HomeScreen(state, onState, onRefresh, onLoadCandidates, onGeneratePack, onCopyPack, onApproveCapture)
-        Destination.MEMORY -> MemoryScreen(state, onState, onOpenNewItem)
-        Destination.REVIEW -> ReviewScreen(state, onReview, onLoadCandidates, onResolveDrift)
-        Destination.CONNECT -> ConnectionsScreen(state, onSignOut)
+    val refreshState = rememberPullRefreshState(
+      refreshing = state.busy,
+      onRefresh = {
+        onRefresh()
+        if (state.destination == Destination.REVIEW) onLoadCandidates()
+        if (state.destination == Destination.CONNECT || state.destination == Destination.MEMORY) onLoadConnections()
       }
+    )
+    Box(Modifier.weight(1f).fillMaxWidth().pullRefresh(refreshState)) {
+      Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        AnimatedContent(targetState = state.destination, label = "main-destination",
+          modifier = Modifier.fillMaxWidth().widthIn(max = 760.dp).fillMaxHeight()) { destination ->
+          when (destination) {
+            Destination.HOME -> HomeScreen(state, onState, onRefresh, onLoadCandidates, onGeneratePack, onCopyPack, onApproveCapture)
+            Destination.MEMORY -> MemoryScreen(state, onState, onOpenNewItem)
+            Destination.REVIEW -> ReviewScreen(state, onReview, onLoadCandidates, onResolveDrift)
+            Destination.CONNECT -> ConnectionsScreen(state, onSignOut)
+          }
+        }
       }
+      PullRefreshIndicator(state.busy, refreshState, Modifier.align(Alignment.TopCenter))
     }
-    if (state.status.isNotBlank()) StatusMessage(state.status, Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
   }
 }
 
@@ -704,6 +760,7 @@ private fun HomeScreen(
   state: UiState, onState: (UiState) -> Unit, onRefresh: () -> Unit, onLoadCandidates: () -> Unit,
   onGeneratePack: () -> Unit, onCopyPack: () -> Unit, onApproveCapture: () -> Unit
 ) {
+  val context = LocalContext.current
   val decisions = state.state.optJSONArray("decisions")?.length() ?: 0
   val constraints = state.state.optJSONArray("constraints")?.length() ?: 0
   val questions = state.state.optJSONArray("open_questions")?.length() ?: 0
@@ -716,38 +773,65 @@ private fun HomeScreen(
       Text("A clear view of what is known, what needs attention, and what comes next.", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
     item {
+      EditorialCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+          Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Eyebrow("CONTEXT HANDOFF")
+            Text("Continue in another AI", style = MaterialTheme.typography.titleLarge)
+            Text("Compile confirmed decisions & constraints for your next prompt.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+          }
+          Icon(Icons.AutoMirrored.Outlined.Send, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(26.dp))
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          FilledTonalButton(onClick = onCopyPack, enabled = state.handoffPreview.isNotBlank(), modifier = Modifier.weight(1f)) { Icon(Icons.Outlined.ContentCopy, null); Spacer(Modifier.width(6.dp)); Text("Copy Context Pack") }
+          OutlinedButton(onClick = {
+            if (state.handoffPreview.isNotBlank()) {
+              val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, state.handoffPreview)
+              context.startActivity(Intent.createChooser(send, "Share context pack"))
+            }
+          }, enabled = state.handoffPreview.isNotBlank()) { Text("Share") }
+        }
+      }
+    }
+    item {
       BoxWithConstraints(Modifier.fillMaxWidth()) {
         val compactWidth = maxWidth < 350.dp
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
           if (compactWidth) {
-            MetricCard("DECISIONS", decisions.toString(), "Established & proposed", Modifier.fillMaxWidth(), Semantic.Confirmed)
-            MetricCard("CONSTRAINTS", constraints.toString(), "Non-negotiables", Modifier.fillMaxWidth(), Semantic.Constraint)
-            MetricCard("OPEN QUESTIONS", questions.toString(), "Still unresolved", Modifier.fillMaxWidth(), Semantic.Neutral)
-            MetricCard("DRIFT ALERTS", alerts.toString(), "Needs inspection", Modifier.fillMaxWidth(), Semantic.Drift)
+            MetricCard("DECISIONS", decisions.toString(), "Established & proposed", Modifier.fillMaxWidth(), Semantic.Confirmed) { onState(state.copy(destination = Destination.MEMORY, memoryTab = 0)) }
+            MetricCard("CONSTRAINTS", constraints.toString(), "Non-negotiables", Modifier.fillMaxWidth(), Semantic.Constraint) { onState(state.copy(destination = Destination.MEMORY, memoryTab = 1)) }
+            MetricCard("OPEN QUESTIONS", questions.toString(), "Still unresolved", Modifier.fillMaxWidth(), Semantic.Neutral) { onState(state.copy(destination = Destination.MEMORY, memoryTab = 3)) }
+            MetricCard("DRIFT ALERTS", alerts.toString(), "Needs inspection", Modifier.fillMaxWidth(), if (alerts > 0) Semantic.Drift else Semantic.Neutral) { onState(state.copy(destination = Destination.REVIEW)) }
           } else {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-              MetricCard("DECISIONS", decisions.toString(), "Established & proposed", Modifier.weight(1f), Semantic.Confirmed)
-              MetricCard("CONSTRAINTS", constraints.toString(), "Non-negotiables", Modifier.weight(1f), Semantic.Constraint)
+              MetricCard("DECISIONS", decisions.toString(), "Established & proposed", Modifier.weight(1f), Semantic.Confirmed) { onState(state.copy(destination = Destination.MEMORY, memoryTab = 0)) }
+              MetricCard("CONSTRAINTS", constraints.toString(), "Non-negotiables", Modifier.weight(1f), Semantic.Constraint) { onState(state.copy(destination = Destination.MEMORY, memoryTab = 1)) }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-              MetricCard("OPEN QUESTIONS", questions.toString(), "Still unresolved", Modifier.weight(1f), Semantic.Neutral)
-              MetricCard("DRIFT ALERTS", alerts.toString(), "Needs inspection", Modifier.weight(1f), Semantic.Drift)
+              MetricCard("OPEN QUESTIONS", questions.toString(), "Still unresolved", Modifier.weight(1f), Semantic.Neutral) { onState(state.copy(destination = Destination.MEMORY, memoryTab = 3)) }
+              MetricCard("DRIFT ALERTS", alerts.toString(), "Needs inspection", Modifier.weight(1f), if (alerts > 0) Semantic.Drift else Semantic.Neutral) { onState(state.copy(destination = Destination.REVIEW)) }
             }
           }
         }
       }
     }
     item {
-      EditorialCard {
+      if (alerts > 0 || pending > 0) EditorialCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
           Column(Modifier.weight(1f)) {
             Eyebrow("NEEDS YOUR ATTENTION")
-            Text(if (alerts > 0) "$alerts possible conflicts" else "Review your project state", style = MaterialTheme.typography.titleLarge)
+            Text(if (alerts > 0) "$alerts possible conflicts" else "$pending suggestions to review", style = MaterialTheme.typography.titleLarge)
           }
           if (alerts > 0) StatusPill("CHECK", Semantic.Drift)
         }
-        Text(if (alerts > 0) "A new statement may conflict with an existing project rule. Inspect both before changing anything." else "Suggestions remain proposed until you review them. Confirmed decisions are never silently replaced.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        OutlinedButton(onClick = onLoadCandidates, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Outlined.FactCheck, null); Spacer(Modifier.width(8.dp)); Text("Review suggestions") }
+        Text("Review suggestions before they become part of confirmed project memory.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        OutlinedButton(onClick = onLoadCandidates, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Outlined.FactCheck, null); Spacer(Modifier.width(8.dp)); Text("Review project state") }
+      } else {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceVariant).padding(14.dp)) {
+          Icon(Icons.Outlined.CheckCircle, null, tint = Color(0xFF1E6B45))
+          Spacer(Modifier.width(10.dp))
+          Text("All caught up · No conflicts detected", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+        }
       }
     }
     item {
@@ -785,18 +869,34 @@ private fun HomeScreen(
   }
 }
 
+
+private fun humanTime(raw: String): String {
+  val instant = runCatching { Instant.parse(raw) }.getOrNull() ?: return raw.take(32)
+  val now = Instant.now()
+  val minutes = Duration.between(instant, now).toMinutes().coerceAtLeast(0)
+  val zone = ZoneId.systemDefault()
+  val clock = DateTimeFormatter.ofPattern("h:mm a").withZone(zone)
+  return when {
+    minutes < 1 -> "Just now"
+    minutes < 60 -> "${minutes}m ago"
+    instant.atZone(zone).toLocalDate() == now.atZone(zone).toLocalDate() -> "Today, ${clock.format(instant)}"
+    else -> DateTimeFormatter.ofPattern("MMM d · h:mm a").withZone(zone).format(instant)
+  }
+}
+
 private enum class Semantic { Confirmed, Pending, Constraint, Drift, Neutral }
 
 @Composable
 private fun MemoryScreen(state: UiState, onState: (UiState) -> Unit, onOpenNewItem: () -> Unit) {
-  val tabs = listOf("Decisions", "Constraints", "Rejected", "Questions")
+  val tabs = listOf("Decisions", "Constraints", "Rejected", "Open")
   val keys = listOf("decisions", "constraints", "rejected_options", "open_questions")
   val key = keys[state.memoryTab]
   val array = state.state.optJSONArray(key) ?: JSONArray()
   val records = (0 until array.length()).mapNotNull { i ->
     array.optJSONObject(i)?.let { obj ->
       RecordItem(obj.optString("id", i.toString()), obj.optString("title").ifBlank { obj.optString("question", obj.optString("name", "Untitled record")) },
-        obj.optString("description"), obj.optString("status"))
+        obj.optString("description"), obj.optString("status"),
+        listOf(obj.optString("source_platform"), humanTime(obj.optString("created_at")), if (obj.has("version")) "v${obj.optInt("version")}" else "").filter { it.isNotBlank() }.joinToString(" · "))
     }
   }
   Column(Modifier.fillMaxSize()) {
@@ -815,24 +915,68 @@ private fun MemoryScreen(state: UiState, onState: (UiState) -> Unit, onOpenNewIt
         Text("Your project records will appear here.", color = MaterialTheme.colorScheme.onSurfaceVariant)
       }
     } else LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp)) {
-      items(records) { record ->
-        Column(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
-          Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(record.title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-            if (record.status.isNotBlank()) StatusPill(record.status.uppercase(), if (record.status == "confirmed") Semantic.Confirmed else Semantic.Pending)
-          }
-          if (record.detail.isNotBlank()) Text(record.detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    if (state.memoryTab == 0 && state.history.isNotEmpty()) item {
+      EditorialCard {
+        Eyebrow("DECISION HISTORY")
+        state.history.take(12).forEach { event ->
+          Text(event.title, style = MaterialTheme.typography.titleMedium)
+          Text(event.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+          if (event.status.isNotBlank()) Text(event.status.uppercase(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+          HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         }
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
       }
     }
-    if (state.memoryTab == 0) FilledTonalButton(onClick = onOpenNewItem, modifier = Modifier.fillMaxWidth().padding(16.dp)) { Icon(Icons.Outlined.Add, null); Spacer(Modifier.width(8.dp)); Text("Propose a decision") }
+      items(records) { record ->
+        EditorialCard {
+          Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(record.title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+            if (record.status.isNotBlank()) StatusPill(record.status.uppercase(), when (record.status.lowercase()) {
+              "confirmed" -> Semantic.Confirmed
+              "rejected" -> Semantic.Drift
+              "superseded" -> Semantic.Neutral
+              "proposed", "pending" -> Semantic.Pending
+              else -> Semantic.Neutral
+            })
+          }
+          if (record.detail.isNotBlank()) Text(record.detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+          if (record.metadata.isNotBlank()) Text(record.metadata, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+      }
+    }
+    if (state.memoryTab == 0) Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.CenterEnd) {
+      ExtendedFloatingActionButton(onClick = onOpenNewItem, icon = { Icon(Icons.Outlined.Add, null) }, text = { Text("Propose") }, containerColor = MaterialTheme.colorScheme.primaryContainer, contentColor = MaterialTheme.colorScheme.primary)
+    }
   }
 }
 
 @Composable
 private fun ReviewScreen(state: UiState, onReview: (RecordItem) -> Unit, onReload: () -> Unit, onResolveDrift: (String, String) -> Unit) {
   val alerts = state.state.optJSONArray("drift_alerts") ?: JSONArray()
+  var compareAlert by remember { mutableStateOf<JSONObject?>(null) }
+  if (compareAlert != null) {
+    val alert = compareAlert!!
+    val decision = (0 until (state.state.optJSONArray("decisions")?.length() ?: 0))
+      .mapNotNull { state.state.optJSONArray("decisions")?.optJSONObject(it) }
+      .firstOrNull { it.optString("id") == alert.optString("existing_decision_id") }
+    val candidate = state.candidates.firstOrNull { it.id == alert.optString("candidate_id") }
+    AlertDialog(
+      onDismissRequest = { compareAlert = null },
+      title = { Text("Compare the two records") },
+      text = {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+          Text("CONFIRMED", style = MaterialTheme.typography.labelSmall, color = Color(0xFF1E6B45))
+          Text(decision?.optString("title").orEmpty().ifBlank { "Confirmed decision" }, fontWeight = FontWeight.SemiBold)
+          Text(decision?.optString("description").orEmpty().ifBlank { "The existing decision details are not available in this view." }, style = MaterialTheme.typography.bodySmall)
+          HorizontalDivider()
+          Text("PROPOSED", style = MaterialTheme.typography.labelSmall, color = Color(0xFF8A5300))
+          Text(candidate?.title ?: "Proposed candidate", fontWeight = FontWeight.SemiBold)
+          Text(candidate?.detail ?: alert.optString("explanation"), style = MaterialTheme.typography.bodySmall)
+          Text("Approving this alert records your review choice; it does not silently rewrite the confirmed decision.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+      },
+      confirmButton = { TextButton(onClick = { compareAlert = null }) { Text("Close") } }
+    )
+  }
   LazyColumn(
     Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 16.dp),
     verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -852,9 +996,11 @@ private fun ReviewScreen(state: UiState, onReview: (RecordItem) -> Unit, onReloa
           Text(alert.optString("title", "Possible conflict"), style = MaterialTheme.typography.titleLarge)
           Text(alert.optString("explanation"), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
           Text("This is a review signal. It does not change confirmed project memory.", style = MaterialTheme.typography.bodySmall)
-          OutlinedButton(onClick = { onResolveDrift(alert.optString("id"), "kept_existing") }, modifier = Modifier.fillMaxWidth()) { Text("Keep confirmed decision") }
+          OutlinedButton(onClick = { onResolveDrift(alert.optString("id"), "kept_existing") }, modifier = Modifier.fillMaxWidth()) { Text("Keep existing") }
+          Button(onClick = { onResolveDrift(alert.optString("id"), "approved_change") }, modifier = Modifier.fillMaxWidth()) { Text("Approve change") }
+          TextButton(onClick = { compareAlert = alert }, modifier = Modifier.fillMaxWidth()) { Text("Compare") }
           TextButton(onClick = { onResolveDrift(alert.optString("id"), "deferred") }, modifier = Modifier.fillMaxWidth()) { Text("Decide later") }
-          TextButton(onClick = { onResolveDrift(alert.optString("id"), "dismissed") }, modifier = Modifier.fillMaxWidth()) { Text("Dismiss alert") }
+          TextButton(onClick = { onResolveDrift(alert.optString("id"), "dismissed") }, modifier = Modifier.fillMaxWidth()) { Text("Dismiss") }
         }
       }
     }
@@ -864,14 +1010,14 @@ private fun ReviewScreen(state: UiState, onReview: (RecordItem) -> Unit, onReloa
           Eyebrow("SUGGESTIONS · ${state.candidates.size}")
           Text("Proposed memory", style = MaterialTheme.typography.titleLarge)
         }
-        TextButton(onClick = onReload) { Text("Refresh") }
+
       }
     }
     if (state.candidates.isEmpty()) {
       item {
         EditorialCard {
-          Text("No pending suggestions loaded.", style = MaterialTheme.typography.titleMedium)
-          Text("Refresh to check for new suggestions. Confirmed decisions remain unchanged.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+          Text("You’re all caught up.", style = MaterialTheme.typography.titleMedium)
+          Text("Suggestions stay separate until you approve them.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
       }
     } else {
@@ -880,7 +1026,10 @@ private fun ReviewScreen(state: UiState, onReview: (RecordItem) -> Unit, onReloa
           StatusPill("PENDING REVIEW", Semantic.Pending)
           Text(candidate.title, style = MaterialTheme.typography.titleLarge)
           Text(candidate.detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-          OutlinedButton(onClick = { onReview(candidate) }, modifier = Modifier.fillMaxWidth()) { Text("Inspect suggestion") }
+          Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = { onReview(candidate) }, modifier = Modifier.weight(1f)) { Text("Review & accept") }
+            OutlinedButton(onClick = { onReview(candidate.copy(status = "reject")) }, modifier = Modifier.weight(1f)) { Text("Reject") }
+          }
         }
       }
     }
@@ -908,19 +1057,22 @@ private fun ConnectionsScreen(state: UiState, onSignOut: () -> Unit) {
     }
     item {
       EditorialCard {
-        Eyebrow("AUDIT HISTORY")
-        if (state.history.isEmpty()) Text("No recent workspace events.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        state.history.take(12).forEach { event ->
-          Text(event.title, style = MaterialTheme.typography.titleMedium)
-          Text(event.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-          if (event.status.isNotBlank()) Text(event.status.uppercase(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
-          HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        Eyebrow("AI PLATFORMS")
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          listOf("ChatGPT", "Claude", "Gemini").forEach { platform ->
+            Surface(Modifier.weight(1f), color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(12.dp)) {
+              Column(Modifier.padding(vertical = 12.dp, horizontal = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(platform, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                Text("Share ready", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+              }
+            }
+          }
         }
+        Text("Handoff destinations only. No AI account is connected.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
       }
     }
     item { ConnectionRow("Android Share", "AVAILABLE", "Share selected text to Continuum. Review it before approving.", Icons.AutoMirrored.Outlined.Send) }
     item { ConnectionRow("Browser extension", "SEPARATE INSTALL", "Capture only text you explicitly select and submit.", Icons.Outlined.Devices) }
-    item { ConnectionRow("AI provider accounts", "NOT CONNECTED", "Assistant choices are handoff preferences. No external AI account is linked.", Icons.Outlined.Lock) }
     item { ConnectionRow("Background sync", "APPROVED CAPTURES ONLY", "Encrypted captures you approved in the foreground can sync when a network is available.", Icons.Outlined.Shield) }
     item {
       EditorialCard {
@@ -948,14 +1100,14 @@ private fun ConnectionRow(title: String, state: String, detail: String, icon: an
 }
 
 @Composable
-private fun MetricCard(label: String, value: String, detail: String, modifier: Modifier, semantic: Semantic) {
-  Surface(modifier, shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surface, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+private fun MetricCard(label: String, value: String, detail: String, modifier: Modifier, semantic: Semantic, onClick: (() -> Unit)? = null) {
+  Surface(modifier.then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier), shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surface, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
     Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp).heightIn(min = 104.dp).animateContentSize(spring())) {
       Eyebrow(label)
       Text(value, style = MaterialTheme.typography.headlineMedium, color = when (semantic) {
-        Semantic.Confirmed -> MaterialTheme.colorScheme.secondary
-        Semantic.Pending -> MaterialTheme.colorScheme.tertiary
-        Semantic.Drift -> MaterialTheme.colorScheme.error
+        Semantic.Confirmed -> Color(0xFF1E6B45)
+        Semantic.Pending -> Color(0xFF8A5300)
+        Semantic.Drift -> Color(0xFFB42318)
         else -> MaterialTheme.colorScheme.onSurface
       })
       Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -976,19 +1128,26 @@ private fun EditorialCard(content: @Composable ColumnScope.() -> Unit) {
 
 @Composable
 private fun Eyebrow(text: String) {
-  Text(text.uppercase(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+  Text(text.uppercase(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 @Composable
 private fun StatusPill(text: String, semantic: Semantic) {
   val color = when (semantic) {
-    Semantic.Confirmed -> MaterialTheme.colorScheme.secondary
-    Semantic.Pending -> MaterialTheme.colorScheme.tertiary
-    Semantic.Drift -> MaterialTheme.colorScheme.error
+    Semantic.Confirmed -> Color(0xFF1E6B45)
+    Semantic.Pending -> Color(0xFF8A5300)
+    Semantic.Drift -> Color(0xFFB42318)
     Semantic.Constraint -> MaterialTheme.colorScheme.primary
     Semantic.Neutral -> MaterialTheme.colorScheme.onSurfaceVariant
   }
-  Surface(shape = CircleShape, color = color.copy(alpha = 0.13f), border = BorderStroke(1.dp, color.copy(alpha = 0.35f))) {
+  val container = when (semantic) {
+    Semantic.Confirmed -> Color(0xFFE6F3EC)
+    Semantic.Pending -> Color(0xFFFDF2E1)
+    Semantic.Drift -> Color(0xFFFEE4E2)
+    Semantic.Constraint -> Color(0xFFE4ECF7)
+    Semantic.Neutral -> Color(0xFFEFECE7)
+  }
+  Surface(shape = CircleShape, color = container, border = BorderStroke(1.dp, if (semantic == Semantic.Drift) Color(0xFFFECDCA) else container)) {
     Text(text, Modifier.padding(horizontal = 10.dp, vertical = 5.dp), style = MaterialTheme.typography.labelSmall, color = color)
   }
 }
