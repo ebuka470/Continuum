@@ -1113,7 +1113,7 @@ private fun HomeScreen(
         val compactWidth = maxWidth < 350.dp
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
           if (compactWidth) {
-            MetricCard("DECISIONS", decisions.toString(), "Established & proposed", Modifier.fillMaxWidth(), Semantic.Confirmed) { onState(state.copy(destination = Destination.MEMORY, memoryTab = 0)) }
+            MetricCard("DECISIONS", decisions.toString(), "Established & proposed", Modifier.fillMaxWidth(), Semantic.Confirmed) { onState(state.copy(destination = Destination.MEMORY, memoryTab = 1)) }
             MetricCard("CONSTRAINTS", constraints.toString(), "Non-negotiables", Modifier.fillMaxWidth(), Semantic.Constraint) { onState(state.copy(destination = Destination.MEMORY, memoryTab = 1)) }
             MetricCard("OPEN QUESTIONS", questions.toString(), "Still unresolved", Modifier.fillMaxWidth(), Semantic.Neutral) { onState(state.copy(destination = Destination.MEMORY, memoryTab = 3)) }
             MetricCard("DRIFT ALERTS", alerts.toString(), "Needs inspection", Modifier.fillMaxWidth(), if (alerts > 0) Semantic.Drift else Semantic.Neutral) { onState(state.copy(destination = Destination.REVIEW)) }
@@ -1205,25 +1205,33 @@ private enum class Semantic { Confirmed, Pending, Constraint, Drift, Neutral }
 
 @Composable
 private fun MemoryScreen(state: UiState, onState: (UiState) -> Unit, onOpenNewItem: () -> Unit) {
-  val tabs = listOf("Decisions", "Constraints", "Rejected", "Open", "Implementation")
-  val keys = listOf("decisions", "constraints", "rejected_options", "open_questions", "implementation_state")
-  val key = keys[state.memoryTab]
-  val array = state.state.optJSONArray(key) ?: JSONArray()
+  val tabs = listOf("All", "Decisions", "Constraints", "Rejected", "Open", "Implementation")
+  val keys = listOf("all", "decisions", "constraints", "rejected_options", "open_questions", "implementation_state")
   var selectedMemoryRecord by remember { mutableStateOf<RecordItem?>(null) }
-  val records = (0 until array.length()).mapNotNull { i ->
-    array.optJSONObject(i)?.let { obj ->
-      val created = obj.optString("created_at")
-      val updated = obj.optString("updated_at").ifBlank { created }
-      val metadata = listOf(
-        obj.optString("source_platform"),
-        obj.optString("category"),
-        obj.optString("reason").takeIf { it.isNotBlank() }?.let { "Reason: $it" }.orEmpty(),
-        if (obj.has("is_hard")) if (obj.optBoolean("is_hard")) "Hard constraint" else "Soft constraint" else "",
-        if (updated.isNotBlank()) "Updated ${humanTime(updated)}" else "",
-        if (obj.has("version")) "v${obj.optInt("version")}" else ""
-      ).filter { it.isNotBlank() }.joinToString(" · ")
-      RecordItem(obj.optString("id", i.toString()), obj.optString("title").ifBlank { obj.optString("question", obj.optString("name", "Untitled record")) },
-        obj.optString("description").ifBlank { obj.optString("context") }, obj.optString("status"), metadata, updated)
+  val selectedKeys = if (state.memoryTab == 0) keys.drop(1) else listOf(keys[state.memoryTab])
+  val records = selectedKeys.flatMap { key ->
+    val array = state.state.optJSONArray(key) ?: JSONArray()
+    (0 until array.length()).mapNotNull { i ->
+      array.optJSONObject(i)?.let { obj ->
+        val created = obj.optString("created_at")
+        val updated = obj.optString("updated_at").ifBlank { created }
+        val kind = when (key) {
+          "decisions" -> "Decision"
+          "constraints" -> "Constraint"
+          "rejected_options" -> "Rejected alternative"
+          "open_questions" -> "Open question"
+          else -> "Implementation"
+        }
+        val metadata = listOf(
+          kind, obj.optString("source_platform"), obj.optString("category"),
+          obj.optString("reason").takeIf { it.isNotBlank() }?.let { "Reason: $it" }.orEmpty(),
+          if (obj.has("is_hard")) if (obj.optBoolean("is_hard")) "Hard constraint" else "Soft constraint" else "",
+          if (updated.isNotBlank()) "Updated ${humanTime(updated)}" else "",
+          if (obj.has("version")) "v${obj.optInt("version")}" else ""
+        ).filter { it.isNotBlank() }.joinToString(" · ")
+        RecordItem(obj.optString("id", i.toString()), obj.optString("title").ifBlank { obj.optString("question", obj.optString("name", "Untitled record")) },
+          obj.optString("description").ifBlank { obj.optString("context") }, obj.optString("status"), metadata, updated)
+      }
     }
   }.sortedByDescending { it.timestamp }
   Column(Modifier.fillMaxSize()) {
@@ -1241,7 +1249,7 @@ private fun MemoryScreen(state: UiState, onState: (UiState) -> Unit, onOpenNewIt
         Text("Your project records will appear here.", color = MaterialTheme.colorScheme.onSurfaceVariant)
       }
     } else LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-    if (state.memoryTab == 0 && state.history.isNotEmpty()) item {
+    if (state.memoryTab == 1 && state.history.isNotEmpty()) item {
       FlowCard {
         Eyebrow("DECISION HISTORY")
         state.history.take(12).forEach { event ->
@@ -1286,7 +1294,7 @@ private fun MemoryScreen(state: UiState, onState: (UiState) -> Unit, onOpenNewIt
         confirmButton = { TextButton(onClick = { selectedMemoryRecord = null }) { Text("Close") } }
       )
     }
-    if (state.memoryTab == 0) Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.CenterEnd) {
+    if (state.memoryTab in 0..1) Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.CenterEnd) {
       ExtendedFloatingActionButton(onClick = onOpenNewItem, icon = { Icon(Icons.Outlined.Add, null) }, text = { Text("Propose") }, containerColor = MaterialTheme.colorScheme.primaryContainer, contentColor = MaterialTheme.colorScheme.primary)
     }
   }
