@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { config } from '../config.js';
 import { authPreHandler } from '../plugins/auth.js';
 import { extractDecisionCandidates } from '../services/extraction.js';
+import { createInstallationToken } from '../services/github-app.js';
 
 const uuid = z.string().uuid();
 const sourceInput = z.object({
@@ -88,7 +89,6 @@ async function readGoogleFile(fileId: string, mimeType: string, token: string) {
 async function readGitHubRepo(repo: string, token: string) {
   const metadataResponse = await providerFetch('https://api.github.com/repos/' + repo.split('/').map(encodeURIComponent).join('/'), token, 'github');
   const metadata = await metadataResponse.json() as { default_branch?: string; private?: boolean };
-  if (metadata.private) throw new Error('Private repositories require the separate read-only GitHub App integration, which is not enabled yet.');
   const branch = encodeURIComponent(metadata.default_branch || 'main');
   const treeResponse = await providerFetch('https://api.github.com/repos/' + repo + '/git/trees/' + branch + '?recursive=1', token, 'github');
   const tree = await treeResponse.json() as { tree?: Array<{ path: string; type: string }> };
@@ -126,7 +126,12 @@ export async function sourceRoutes(app: FastifyInstance) {
       .eq('provider', query.data.provider).maybeSingle();
     if (error || !connection) return reply.code(404).send({ error: 'connection_required', message: 'Connect this account before selecting sources.' });
     try {
-      const token = await tokenFor(client, connection, query.data.provider);
+      let token = await tokenFor(client, connection, query.data.provider);
+      if (query.data.provider === 'github') {
+        const { data: installation } = await client.from('github_app_installations').select('installation_id')
+          .eq('workspace_id', query.data.workspace_id).eq('user_id', request.auth!.user.id).maybeSingle();
+        if (installation) token = await createInstallationToken(Number(installation.installation_id));
+      }
       if (query.data.provider === 'google') {
         const url = new URL('https://www.googleapis.com/drive/v3/files');
         url.searchParams.set('q', "trashed = false");
@@ -138,10 +143,17 @@ export async function sourceRoutes(app: FastifyInstance) {
         return { items: (payload.files || []).filter(file => typeof file.id === 'string' && typeof file.name === 'string')
           .map(file => ({ id: file.id, name: file.name, mime_type: file.mimeType, modified_at: file.modifiedTime, url: file.webViewLink })) };
       }
-      const response = await providerFetch('https://api.github.com/user/repos?per_page=100&sort=updated&affiliation=owner,collaborator,organization_member', token, 'github');
-      const repos = await response.json() as Array<Record<string, unknown>>;
-      return { items: repos.filter(repo => repo.private === false).map(repo => ({
-        id: repo.full_name, name: repo.full_name, description: repo.description, url: repo.html_url, default_branch: repo.default_branch
+      const { data: installation } = await client.from('github_app_installations').select('installation_id')
+        .eq('workspace_id', query.data.workspace_id).eq('user_id', request.auth!.user.id).maybeSingle();
+      const githubToken = installation ? await createInstallationToken(Number(installation.installation_id)) : token;
+      const response = await providerFetch(installation
+        ? 'https://api.github.com/installation/repositories?per_page=100'
+        : 'https://api.github.com/user/repos?per_page=100&sort=updated&affiliation=owner,collaborator,organization_member', githubToken, 'github');
+      const payload = await response.json() as { repositories?: Array<Record<string, unknown>> } | Array<Record<string, unknown>>;
+      const repos = Array.isArray(payload) ? payload : (payload.repositories || []);
+      return { items: repos.map(repo => ({
+        id: repo.full_name, name: repo.full_name, description: repo.description, url: repo.html_url,
+        default_branch: repo.default_branch, private: repo.private === true
       })) };
     } catch (error) {
       return reply.code(502).send({ error: 'provider_read_failed', message: error instanceof Error ? error.message : 'Could not list provider sources.' });
@@ -180,7 +192,12 @@ export async function sourceRoutes(app: FastifyInstance) {
       .eq('id', source.connection_id).eq('user_id', user.id).maybeSingle();
     if (!connection) return reply.code(409).send({ error: 'connection_required', message: 'Reconnect this provider to continue.' });
     try {
-      const token = await tokenFor(db, connection, source.provider);
+      let token = await tokenFor(db, connection, source.provider);
+      if (source.provider === 'github') {
+        const { data: installation } = await db.from('github_app_installations').select('installation_id')
+          .eq('workspace_id', source.workspace_id).eq('user_id', user.id).maybeSingle();
+        if (installation) token = await createInstallationToken(Number(installation.installation_id));
+      }
       const content = source.provider === 'google'
         ? await readGoogleFile(source.external_id, source.mime_type || '', token)
         : await readGitHubRepo(source.external_id, token);

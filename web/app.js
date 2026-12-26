@@ -600,7 +600,20 @@ async function loadApprovedSources(connections = null) {
   }
   for(const provider of ["google","github"]) {
     if(!connectedMap.has(provider))continue;
-    const browse=node("button","secondary",provider==="google"?"Browse Google Drive files":"Browse public GitHub repositories");
+    if(provider==="github") {
+      const install=node("button","secondary","Install Continuum GitHub App · private repositories");
+      install.type="button";
+      install.addEventListener("click",async()=>{
+        install.disabled=true;
+        try {
+          const result=await api("/api/connections/github-app/install",{method:"POST",body:JSON.stringify({workspace_id:workspaceId})});
+          if(!result.installation_url)throw new Error("GitHub App installation is not configured yet.");
+          window.location.assign(result.installation_url);
+        } catch(error) { notify(error.message,true); install.disabled=false; }
+      });
+      target.append(install);
+    }
+    const browse=node("button","secondary",provider==="google"?"Browse Google Drive files":"Browse GitHub repositories");
     browse.type="button";
     browse.addEventListener("click",async()=>{
       browse.disabled=true;
@@ -642,6 +655,9 @@ async function loadApprovedSources(connections = null) {
     });
     target.append(browse);
   }
+  const params=new URLSearchParams(window.location.search);
+  if(params.get("github_app_install")==="success")notify("GitHub App installed. You can now select repositories granted by the installation.");
+  if(params.has("github_app_install")){params.delete("github_app_install");const clean=window.location.pathname+(params.toString()?"?"+params.toString():"");window.history.replaceState({}, "", clean);}
   if(!approved.length&&!connectedMap.size)empty(target,"Connect Google or GitHub to choose sources.");
   else if(!approved.length)target.append(node("p","muted","No sources approved yet. Choose files or repositories above to begin."));
 }

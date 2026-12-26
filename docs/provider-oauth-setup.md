@@ -23,12 +23,31 @@ The existing `IDEMPOTENCY_SECRET` is used as the root secret for separate AES-25
 
 Ensure `CORS_ORIGIN` includes the exact production web origin. OAuth state is carried as an opaque, authenticated-encrypted state parameter and expires after 10 minutes. It contains the short-lived Continuum session context and PKCE verifier; the provider sees only ciphertext.
 
+## GitHub App for private repositories
+
+Create a GitHub App in GitHub Developer Settings. Set the Homepage URL to `https://continuum-ebuka-chukwukas-projects.vercel.app` and the Setup URL to `https://continuum-core.onrender.com/api/connections/github-app/callback`. Enable installation on user and organization accounts as needed. Set repository permissions to **Contents: Read-only** and **Metadata: Read-only**; do not grant write, administration, issues, pull-request, or webhook permissions for this sync feature. Configure the app to install on selected repositories, not all repositories. Generate a private key and copy the App ID, App slug, and PEM private key into Render environment variables:
+
+- `GITHUB_APP_ID`
+- `GITHUB_APP_SLUG`
+- `GITHUB_APP_PRIVATE_KEY` (preserve PEM header/footer; Render accepts multiline values)
+
+Users install the app into an account and choose repositories on GitHub's installation screen. Continuum stores the installation reference only; short-lived installation access tokens are minted when needed and are not persisted. The user must still connect their GitHub account in Continuum for workspace identity and must explicitly select each repository for sync.
+
+## Background sync
+
+The worker endpoint is `POST https://continuum-core.onrender.com/api/internal/sources/sync-due`. It requires a bearer secret and a Supabase service-role key configured server-side. The scheduled runner should invoke it every 15 minutes. It processes at most 20 due sources per run, skips paused sources, records errors per source, and stores content hashes and extracted pending suggestions rather than raw source text.
+
+Required Render environment variables:
+
+- `SUPABASE_SERVICE_ROLE_KEY` (from Supabase Project Settings → API Keys; secret key, server-side only)
+- `SOURCE_SYNC_CRON_SECRET` (a high-entropy random bearer secret shared with the scheduler)
+
 ## Initial scopes
 
 - Google: `openid email profile https://www.googleapis.com/auth/drive.readonly`
 - GitHub: `read:user user:email public_repo`
 
-Google Drive read-only access and GitHub public-repository read access are requested during OAuth. Users must reauthorize existing connections to grant these expanded scopes. Users then select individual Drive files or public repositories in Continuum before sync. Private GitHub repositories are excluded in this release; a GitHub App with repository-level read-only permissions is the planned route for private repositories. Google Drive read-only is a restricted Google scope and public production use may require Google verification and a security assessment. The initial sync extracts structured suggestions; raw file/repository text is not retained. This release provides user-triggered sync, not yet unattended scheduled polling.
+Google Drive read-only access and GitHub public-repository read access are requested during OAuth. Users must reauthorize existing connections to grant these expanded scopes. Users then select individual Drive files or public repositories in Continuum before sync. Private GitHub repositories are accessed only through the separately installed GitHub App with selected-repository Contents: Read-only permissions. Google Drive read-only is a restricted Google scope and public production use may require Google verification and a security assessment. The initial sync extracts structured suggestions; raw file/repository text is not retained. Scheduled polling is configured separately and requires the service-role and scheduler secrets described above.
 
 ## Security behavior
 

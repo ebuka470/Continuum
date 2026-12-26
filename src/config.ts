@@ -17,7 +17,12 @@ const schema = z.object({
   GOOGLE_OAUTH_CLIENT_ID: z.string().optional().default(''),
   GOOGLE_OAUTH_CLIENT_SECRET: z.string().optional().default(''),
   GITHUB_OAUTH_CLIENT_ID: z.string().optional().default(''),
-  GITHUB_OAUTH_CLIENT_SECRET: z.string().optional().default('')
+  GITHUB_OAUTH_CLIENT_SECRET: z.string().optional().default(''),
+  SUPABASE_SERVICE_ROLE_KEY: z.string().optional().default(''),
+  SOURCE_SYNC_CRON_SECRET: z.string().optional().default(''),
+  GITHUB_APP_ID: z.string().optional().default(''),
+  GITHUB_APP_SLUG: z.string().optional().default(''),
+  GITHUB_APP_PRIVATE_KEY: z.string().optional().default('')
 });
 
 const parsed = schema.safeParse(process.env);
