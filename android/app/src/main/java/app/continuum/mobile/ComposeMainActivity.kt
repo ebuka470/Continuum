@@ -675,10 +675,11 @@ private fun ContinuumRoot(
     Column(Modifier.fillMaxWidth().imePadding().padding(24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
       Eyebrow("ADD TO PROJECT MEMORY")
       Text("Propose a decision", style = MaterialTheme.typography.headlineMedium)
-      OutlinedTextField(newTitle, { newTitle = it }, label = { Text("Decision title") }, modifier = Modifier.fillMaxWidth())
+      OutlinedTextField(newTitle, { newTitle = it }, label = { Text("Decision title") }, singleLine = true, modifier = Modifier.fillMaxWidth())
       OutlinedTextField(newDetail, { newDetail = it }, label = { Text("Context (optional)") }, modifier = Modifier.fillMaxWidth(), minLines = 3)
       Text("New items are proposed first. They do not become confirmed without an explicit confirmation flow.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-      Button(onClick = { if (newTitle.isNotBlank()) { onCreateDecision(newTitle, newDetail); newTitle = ""; newDetail = "" } }, modifier = Modifier.fillMaxWidth()) { Text("Save as proposed") }
+      Button(onClick = { onCreateDecision(newTitle.trim(), newDetail); newTitle = ""; newDetail = "" }, enabled = !state.busy && newTitle.isNotBlank(), modifier = Modifier.fillMaxWidth()) { if (state.busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else Text("Save as proposed") }
+      TextButton(onClick = { newTitle = ""; newDetail = ""; onState(state.copy(newItemSheet = false)) }, enabled = !state.busy, modifier = Modifier.fillMaxWidth()) { Text("Cancel") }
       Spacer(Modifier.height(12.dp))
     }
   }
