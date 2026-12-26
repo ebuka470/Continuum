@@ -666,3 +666,14 @@ button:active{transform:translateY(1px)}
   .topbar{margin-bottom:clamp(14px,2.5vh,26px);padding-bottom:clamp(12px,2vh,20px)}
   .panel{padding:clamp(15px,2vh,22px)}
 }
+
+.session-restore{min-height:55vh;display:grid;align-content:center;justify-items:center;gap:10px;text-align:center;padding:32px}
+.session-restore-mark{width:42px;height:42px;display:grid;place-items:center;border-radius:50%;background:var(--accent-soft);color:var(--accent);font-size:24px;animation:continuum-restore-spin 1.2s linear infinite}
+@keyframes continuum-restore-spin{to{transform:rotate(360deg)}}
+.record-open{border:0;background:transparent;padding:0;color:var(--ink);font:inherit;font-weight:700;text-align:left;cursor:pointer}
+.record-open:hover{color:var(--accent);text-decoration:underline;text-underline-offset:3px}
+.record-view{padding:5px 0;font-size:11px}
+.record-detail-dialog{max-height:min(82dvh,680px)}
+.record-detail-field{display:grid;gap:3px;padding-top:8px;border-top:1px solid var(--line)}
+.record-detail-field strong{font-size:11px;color:var(--ink)}
+.record-detail-field p{overflow-wrap:anywhere}
