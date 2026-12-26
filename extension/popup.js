@@ -210,7 +210,7 @@ $("save-capture").addEventListener("click", async () => {
   const workspace_id = $("workspace").value;
   if (!workspace_id) return status("Choose a workspace first.", true);
   if (!content) return status("There is no text to save.", true);
-  if (!confirm("Save this reviewed text to Continuum? The raw conversation text is not retained by the server; only extracted structured context and metadata are stored.")) return;
+  if (!await confirmFlow("Only this text excerpt will be submitted for extraction. Continuum stores structured results and a content hash, not the raw excerpt. Do not include passwords or secrets.", "Approve this capture")) return;
   $("save-capture").disabled = true;
   try {
     const result = await api("/api/ingest", {
