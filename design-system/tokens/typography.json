@@ -1,5 +1,5 @@
 {
-  "fontFamily": "Inter, ui-sans-serif, system-ui, sans-serif",
+  "fontFamily": "Inter",
   "scale": {
     "display": {
       "web": "36–40px",
@@ -29,5 +29,13 @@
       "web": "11–12px",
       "android": "11–12sp"
     }
+  },
+  "webSource": "https://rsms.me/inter/inter.css",
+  "android": "Native Compose typography maps to the same Inter hierarchy and semantic sizes; the Android font binary is not yet bundled, so system sans-serif remains the current family fallback.",
+  "weights": {
+    "regular": 400,
+    "medium": 500,
+    "semibold": 600,
+    "bold": 700
   }
 }
