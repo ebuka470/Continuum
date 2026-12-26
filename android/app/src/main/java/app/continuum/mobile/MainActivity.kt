@@ -39,6 +39,10 @@ class MainActivity : Activity() {
   private var darkMode = false
   private lateinit var root: LinearLayout
   private lateinit var status: TextView
+  private lateinit var onboardingPanel: LinearLayout
+  private lateinit var authPanel: LinearLayout
+  private lateinit var onboardingStepLabel: TextView
+  private lateinit var onboardingBody: LinearLayout
   private lateinit var email: EditText
   private lateinit var password: EditText
   private lateinit var workspacePicker: Spinner
@@ -55,6 +59,10 @@ class MainActivity : Activity() {
   private lateinit var captureTab: TextView
   private lateinit var handoffTab: TextView
   private lateinit var connectionsTab: TextView
+  private var onboardingStep = 0
+  private var authMode = "signin"
+  private val selectedAiTools = linkedSetOf<String>()
+  private val aiTools = listOf("ChatGPT", "Claude", "Gemini", "Other assistants")
 
   private val apiBase = "https://continuum-core.onrender.com"
   private val supabaseUrl = "https://zvpnedbwvgdscoxnsqtu.supabase.co"
@@ -133,21 +141,35 @@ class MainActivity : Activity() {
       }
     })
     root.addView(brandRow, matchWidth())
-    text("A little more continuity.", 14f)
+    onboardingPanel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+    root.addView(onboardingPanel, matchWidth())
+    buildOnboarding()
+
+    authPanel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = android.view.View.GONE }
+    root.addView(authPanel, matchWidth())
     status = TextView(this).apply {
       textSize = 12.5f
       setTextColor(inkColor())
       setPadding(dp(15), dp(13), dp(15), dp(13))
       background = rounded(statusColor(), 16)
     }
-    root.addView(status, matchWidth())
-    setStatus("Sign in to your workspace. Shared text stays here until you choose to save it.")
-
-    email = edit("Email address")
-    root.addView(email, matchWidth())
+    authPanel.addView(status, matchWidth())
+    email = edit("Email address").apply { inputType = 33 }
+    authPanel.addView(email, matchWidth())
     password = edit("Password").apply { inputType = 129 }
-    root.addView(password, matchWidth())
-    button("Sign in", ::signIn)
+    authPanel.addView(password, matchWidth())
+    val authSubmit = addAuthButton(authPanel, "Sign in") { submitAuth() }
+    val authSwitch = TextView(this).apply {
+      text = "New to Continuum? Create an account"
+      textSize = 13f
+      gravity = android.view.Gravity.CENTER
+      setTextColor(terracottaColor())
+      setPadding(0, dp(12), 0, dp(12))
+      setOnClickListener { setAuthMode(if (authMode == "signin") "signup" else "signin") }
+    }
+    authPanel.addView(authSwitch, matchWidth())
+    authPanel.tag = Pair(authSubmit, authSwitch)
+    setStatus("Enter your details to continue.")
 
     signedInPanel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = android.view.View.GONE }
     root.addView(signedInPanel, matchWidth())
@@ -224,6 +246,239 @@ class MainActivity : Activity() {
     signedInPanel.addView(connectionsSection, matchWidth())
   }
 
+
+  private fun buildOnboarding() {
+    onboardingPanel.removeAllViews()
+    onboardingPanel.addView(TextView(this).apply {
+      text = "continuum"
+      textSize = 28f
+      letterSpacing = -0.04f
+      typeface = Typeface.create("serif", Typeface.NORMAL)
+      setTextColor(inkColor())
+      setPadding(0, dp(8), 0, dp(18))
+    })
+    onboardingStepLabel = label("WELCOME  ·  01 / 03")
+    onboardingPanel.addView(onboardingStepLabel, matchWidth())
+    onboardingBody = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+    onboardingPanel.addView(onboardingBody, matchWidth())
+    renderOnboardingStep()
+  }
+
+  private fun renderOnboardingStep() {
+    onboardingBody.removeAllViews()
+    val title: String
+    val subtitle: String
+    when (onboardingStep) {
+      0 -> {
+        onboardingStepLabel.text = "WELCOME  ·  01 / 03"
+        title = "Your work should remember where you left off."
+        subtitle = "Continuum keeps decisions, context and next steps together, so moving between AI assistants doesn't mean starting over."
+        val hero = card()
+        hero.addView(label("ONE CONTINUOUS WORKSPACE"))
+        hero.addView(serifText("Think across tools. Keep the thread.", 24f))
+        hero.addView(bodyText("A shared home for what matters: confirmed decisions, open questions, rejected options and the work still in progress."))
+        onboardingBody.addView(hero, cardParams())
+        addOnboardingBullet(onboardingBody, "01", "Capture deliberately", "Choose the context you want to bring in.")
+        addOnboardingBullet(onboardingBody, "02", "Keep decisions clear", "Suggestions stay proposed until you confirm them.")
+        addOnboardingBullet(onboardingBody, "03", "Pick up anywhere", "Prepare a focused handoff for your next assistant.")
+      }
+      1 -> {
+        onboardingStepLabel.text = "YOUR AI TOOLS  ·  02 / 03"
+        title = "Which AI tools are part of your workflow?"
+        subtitle = "Choose the assistants you use. This sets up your handoff preferences; it does not sign in to those services."
+        onboardingBody.addView(serifText(title, 26f))
+        onboardingBody.addView(bodyText(subtitle))
+        aiTools.forEach { tool ->
+          val selected = selectedAiTools.contains(tool)
+          val item = card().apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            background = rounded(if (selected) insetColor() else surfaceColor(), 18)
+            setOnClickListener {
+              if (!selectedAiTools.add(tool)) selectedAiTools.remove(tool)
+              renderOnboardingStep()
+            }
+          }
+          item.addView(TextView(this).apply {
+            text = when(tool) { "ChatGPT" -> "✳"; "Claude" -> "✺"; "Gemini" -> "✦"; else -> "⌘" }
+            textSize = 22f
+            gravity = android.view.Gravity.CENTER
+            setTextColor(terracottaColor())
+            background = rounded(insetColor(), 13)
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+          }, LinearLayout.LayoutParams(dp(44), dp(44)))
+          val name = TextView(this).apply {
+            text = tool
+            textSize = 15f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(inkColor())
+            setPadding(dp(12), 0, 0, 0)
+          }
+          item.addView(name, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+          item.addView(TextView(this).apply {
+            text = if (selected) "✓" else "+"
+            textSize = 20f
+            setTextColor(if (selected) sageColor() else mutedColor())
+          })
+          onboardingBody.addView(item, cardParams())
+        }
+        val note = card()
+        note.addView(label("CONNECTION STATUS"))
+        note.addView(bodyText("Direct account linking for these AI services is not available yet. You can still create handoffs for your chosen assistants and paste them into those apps."))
+        onboardingBody.addView(note, cardParams())
+      }
+      else -> {
+        onboardingStepLabel.text = "YOU'RE ALMOST THERE  ·  03 / 03"
+        title = "A workspace that moves with you."
+        subtitle = "Create an account to start fresh, or sign in to continue with your existing Continuum workspace."
+        onboardingBody.addView(serifText(title, 27f))
+        onboardingBody.addView(bodyText(subtitle))
+        val summary = card()
+        summary.addView(label("YOUR HANDOFF PREFERENCES"))
+        summary.addView(bodyText(if (selectedAiTools.isEmpty()) "No AI tools selected yet. You can choose them later in Connections." else selectedAiTools.joinToString("  ·  ")))
+        onboardingBody.addView(summary, cardParams())
+        addPrimaryAction(onboardingBody, "Create account") {
+          authMode = "signup"
+          showAuth()
+        }
+        addSecondaryAction(onboardingBody, "I already have an account · Sign in") {
+          authMode = "signin"
+          showAuth()
+        }
+      }
+    }
+    if (onboardingStep < 2) {
+      addPrimaryAction(onboardingBody, if (onboardingStep == 0) "Choose my AI tools" else "Continue") {
+        onboardingStep++
+        saveOnboardingPreferences()
+        renderOnboardingStep()
+      }
+      if (onboardingStep == 1) addSecondaryAction(onboardingBody, "Skip for now") {
+        onboardingStep = 2
+        renderOnboardingStep()
+      }
+    } else {
+      addSecondaryAction(onboardingBody, "Back") {
+        onboardingStep = 1
+        renderOnboardingStep()
+      }
+    }
+  }
+
+  private fun addOnboardingBullet(parent: LinearLayout, number: String, heading: String, detail: String) {
+    val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.TOP }
+    row.addView(TextView(this).apply {
+      text = number
+      textSize = 11f
+      setTypeface(null, Typeface.BOLD)
+      setTextColor(terracottaColor())
+      setPadding(0, dp(5), dp(14), 0)
+    })
+    val copy = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+    copy.addView(TextView(this).apply { text = heading; textSize = 14f; setTypeface(null, Typeface.BOLD); setTextColor(inkColor()) })
+    copy.addView(bodyText(detail))
+    row.addView(copy, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+    parent.addView(row, matchWidth())
+  }
+
+  private fun addPrimaryAction(parent: LinearLayout, title: String, action: () -> Unit) {
+    parent.addView(TextView(this).apply {
+      text = "$title     →"
+      textSize = 14f
+      gravity = android.view.Gravity.CENTER
+      typeface = Typeface.create(typeface, Typeface.BOLD)
+      setTextColor(0xFFFFFCF7.toInt())
+      setPadding(dp(16), dp(16), dp(16), dp(16))
+      background = rounded(terracottaColor(), 16)
+      setOnClickListener { action() }
+    }, matchWidth().apply { topMargin = dp(8); bottomMargin = dp(8) })
+  }
+
+  private fun addSecondaryAction(parent: LinearLayout, title: String, action: () -> Unit) {
+    parent.addView(TextView(this).apply {
+      text = title
+      textSize = 13f
+      gravity = android.view.Gravity.CENTER
+      setTextColor(terracottaColor())
+      setPadding(dp(12), dp(14), dp(12), dp(14))
+      setOnClickListener { action() }
+    }, matchWidth())
+  }
+
+  private fun addAuthButton(parent: LinearLayout, title: String, action: () -> Unit): TextView {
+    val button = TextView(this).apply {
+      text = title
+      textSize = 14f
+      gravity = android.view.Gravity.CENTER
+      setTypeface(null, Typeface.BOLD)
+      setTextColor(0xFFFFFCF7.toInt())
+      setPadding(dp(16), dp(16), dp(16), dp(16))
+      background = rounded(terracottaColor(), 16)
+      setOnClickListener { action() }
+    }
+    parent.addView(button, matchWidth())
+    return button
+  }
+
+  private fun setAuthMode(mode: String) {
+    authMode = mode
+    val pair = authPanel.tag as? Pair<*, *> ?: return
+    (pair.first as? TextView)?.text = if (mode == "signup") "Create account" else "Sign in"
+    (pair.second as? TextView)?.text = if (mode == "signup") "Already have an account? Sign in" else "New to Continuum? Create an account"
+    password.hint = if (mode == "signup") "Create a password (8+ characters)" else "Password"
+    password.inputType = 129
+    setStatus(if (mode == "signup") "Create your Continuum account." else "Sign in to continue.")
+  }
+
+  private fun showAuth() {
+    onboardingPanel.visibility = android.view.View.GONE
+    authPanel.visibility = android.view.View.VISIBLE
+    setAuthMode(authMode)
+  }
+
+  private fun showOnboarding() {
+    authPanel.visibility = android.view.View.GONE
+    onboardingPanel.visibility = android.view.View.VISIBLE
+  }
+
+  private fun saveOnboardingPreferences() {
+    getSharedPreferences("continuum", Context.MODE_PRIVATE).edit()
+      .putStringSet("selected_ai_tools", selectedAiTools.toSet())
+      .putBoolean("onboarding_preferences_saved", true)
+      .apply()
+  }
+
+  private fun submitAuth() {
+    if (authMode == "signup") signUp() else signIn()
+  }
+
+  private fun signUp() {
+    val address = email.text.toString().trim()
+    val secret = password.text.toString()
+    if (!android.util.Patterns.EMAIL_ADDRESS.matcher(address).matches() || secret.length < 8) {
+      setStatus("Enter a valid email and a password with at least 8 characters.", true)
+      return
+    }
+    setStatus("Creating your account…")
+    runNetwork {
+      val response = request("POST", "$apiBase/api/auth/signup",
+        JSONObject().put("email", address).put("password", secret), null)
+      val token = response.optString("access_token")
+      val refresh = response.optString("refresh_token")
+      if (token.isNotBlank() && refresh.isNotBlank()) {
+        accessToken = token
+        refreshToken = refresh
+        SecureVault(this).saveRefreshToken(refresh)
+        completeSignIn()
+      } else {
+        runOnUiThread {
+          setStatus("Account created. Check your email for the confirmation link, then return here to sign in.")
+          setAuthMode("signin")
+        }
+      }
+    }
+  }
+
   private fun card() = LinearLayout(this).apply {
     orientation = LinearLayout.VERTICAL
     setPadding(dp(17), dp(16), dp(17), dp(16))
@@ -292,10 +547,10 @@ class MainActivity : Activity() {
           workspaces = list
           val names = (0 until list.length()).map { list.getJSONObject(it).optString("name", "Workspace") }
           workspacePicker.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, names)
+          onboardingPanel.visibility = android.view.View.GONE
+          authPanel.visibility = android.view.View.GONE
           signedInPanel.visibility = android.view.View.VISIBLE
           navBar.visibility = android.view.View.VISIBLE
-          email.visibility = android.view.View.GONE
-          password.visibility = android.view.View.GONE
           showSection(if (capture.text.toString().isNotBlank()) "capture" else "home")
           setStatus(if (names.isEmpty()) "Session restored. Create a workspace on Continuum to begin." else "Welcome back. Your workspace is ready.")
           refreshSyncStatus()
@@ -304,14 +559,15 @@ class MainActivity : Activity() {
         SecureVault(this).clear()
         refreshToken = null
         runOnUiThread {
-          email.visibility = android.view.View.VISIBLE
-          password.visibility = android.view.View.VISIBLE
+          onboardingPanel.visibility = android.view.View.GONE
+          authPanel.visibility = android.view.View.VISIBLE
           signedInPanel.visibility = android.view.View.GONE
           setStatus("Please sign in again. Your saved session could not be restored.", true)
         }
       }
     }
   }
+
 
   private fun signIn() {
     val address = email.text.toString().trim()
@@ -320,33 +576,36 @@ class MainActivity : Activity() {
     setStatus("Signing in…")
     runNetwork {
       val body = JSONObject().put("email", address).put("password", secret)
-      val response = request("POST", "$supabaseUrl/auth/v1/token?grant_type=password", body, null, true)
+      val response = request("POST", "$apiBase/api/auth/signin", body, null)
       val token = response.optString("access_token")
       val refresh = response.optString("refresh_token")
       if (token.isBlank() || refresh.isBlank()) error("Sign-in did not return a complete session.")
       accessToken = token
       refreshToken = refresh
       SecureVault(this).saveRefreshToken(refresh)
-      try {
-        request("POST", "$apiBase/api/devices/register",
-          JSONObject().put("device_id", deviceId()).put("device_name", "Android companion").put("platform", "android"),
-          token)
-      } catch (_: Exception) {
-        // Device registration is best-effort; it must not block sign-in.
-      }
-      val result = request("GET", "$apiBase/api/workspaces", null, token)
-      val list = result.optJSONArray("workspaces") ?: JSONArray()
-      runOnUiThread {
-        workspaces = list
-        val names = (0 until list.length()).map { list.getJSONObject(it).optString("name", "Workspace") }
-        workspacePicker.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, names)
-        signedInPanel.visibility = android.view.View.VISIBLE
-        navBar.visibility = android.view.View.VISIBLE
-        email.visibility = android.view.View.GONE
-        password.visibility = android.view.View.GONE
-        showSection(if (capture.text.toString().isNotBlank()) "capture" else "home")
-        setStatus(if (names.isEmpty()) "Signed in. Create a workspace in Continuum before capturing." else "Signed in. Choose a workspace.")
-      }
+      completeSignIn()
+    }
+  }
+
+  private fun completeSignIn() {
+    val token = accessToken ?: error("Sign-in session is missing.")
+    try {
+      request("POST", "$apiBase/api/devices/register",
+        JSONObject().put("device_id", deviceId()).put("device_name", "Android companion").put("platform", "android"), token)
+    } catch (_: Exception) { }
+    val result = request("GET", "$apiBase/api/workspaces", null, token)
+    val list = result.optJSONArray("workspaces") ?: JSONArray()
+    runOnUiThread {
+      workspaces = list
+      val names = (0 until list.length()).map { list.getJSONObject(it).optString("name", "Workspace") }
+      workspacePicker.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, names)
+      onboardingPanel.visibility = android.view.View.GONE
+      authPanel.visibility = android.view.View.GONE
+      signedInPanel.visibility = android.view.View.VISIBLE
+      navBar.visibility = android.view.View.VISIBLE
+      showSection("home")
+      setStatus(if (names.isEmpty()) "You're signed in. Create your first workspace to begin." else "Welcome back. Your workspace is ready.")
+      refreshSyncStatus()
     }
   }
 
@@ -533,9 +792,10 @@ class MainActivity : Activity() {
     refreshToken = null
     signedInPanel.visibility = android.view.View.GONE
     navBar.visibility = android.view.View.GONE
-    email.visibility = android.view.View.VISIBLE
-    password.visibility = android.view.View.VISIBLE
     password.setText("")
+    showOnboarding()
+    onboardingStep = 2
+    renderOnboardingStep()
     setStatus("Signed out. Saved credentials and pending captures were cleared from this device.")
   }
 
@@ -584,6 +844,8 @@ class MainActivity : Activity() {
     val pending = SecureVault(this).pendingCount()
     if (pending > 0) setStatus("$pending approved capture(s) waiting for secure background sync.")
   }
+
+  private fun terracottaColor() = if (darkMode) 0xFFC17A61.toInt() else 0xFF96533F.toInt()
 
   private fun bgColor() = if (darkMode) 0xFF171916.toInt() else 0xFFF4F1EB.toInt()
   private fun surfaceColor() = if (darkMode) 0xFF222520.toInt() else 0xFFFFFEFB.toInt()
