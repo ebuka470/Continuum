@@ -269,7 +269,7 @@ class MainActivity : Activity() {
     if (workspaceId.isBlank() || text.isBlank()) { setStatus("Choose a workspace and review some text first.", true); return }
     AlertDialog.Builder(this)
       .setTitle("Save this capture?")
-      .setMessage("Only the text shown above will be submitted. Continuum stores structured context and a content hash, not the raw text.")
+      .setMessage("Only the text shown above will be submitted to Continuum for extraction. The configured extraction provider processes it to identify decision candidates; Continuum stores a content hash and structured results, not the raw text. Do not submit passwords or other secrets.")
       .setNegativeButton("Cancel", null)
       .setPositiveButton("Save") { _, _ ->
         val payload = JSONObject()
