@@ -543,7 +543,6 @@ class ComposeMainActivity : ComponentActivity() {
           JSONObject().put("workspace_id", ui.selectedWorkspaceId).put("url", ui.captureText.trim()), accessToken!!)
       }
       val provider = result.optString("provider", "shared provider")
-      val title = result.optString("title", "Shared conversation")
       val content = result.optString("content")
       require(content.isNotBlank()) { "The provider did not return readable conversation text." }
       ui = ui.copy(captureText = content, captureSourcePlatform = provider,
@@ -710,7 +709,7 @@ private fun ContinuumRoot(
     confirmButton = {
       TextButton(onClick = onApproveCapture, enabled = !state.busy) { Text(if (state.busy) "Reading link…" else if (isHttpLinkOnly(state.captureText)) "Read public link" else "Approve and sync") }
     },
-    dismissButton = { TextButton(onClick = { onState(state.copy(captureConfirm = false, captureText = "")) }) { Text("Cancel") } }
+    dismissButton = { TextButton(onClick = { onState(state.copy(captureConfirm = false, captureText = "", captureSourcePlatform = "other", captureSourceConversation = "")) }) { Text("Cancel") } }
   )
 
   if (state.workspaceSheet) ModalBottomSheet(onDismissRequest = { onState(state.copy(workspaceSheet = false)) }, shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp), containerColor = MaterialTheme.colorScheme.surface) {
@@ -1192,7 +1191,7 @@ private fun HomeScreen(
       FlowCard {
         Eyebrow("CAPTURE WITH CONSENT")
         Text("Bring in one useful piece of context.", style = MaterialTheme.typography.titleLarge)
-        OutlinedTextField(state.captureText, { onState(state.copy(captureText = it)) }, label = { Text("Paste or review shared text") }, minLines = 4, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(state.captureText, { onState(state.copy(captureText = it, captureSourcePlatform = "other", captureSourceConversation = "")) }, label = { Text("Paste or review shared text") }, minLines = 4, modifier = Modifier.fillMaxWidth())
         Text("Shared text is only prefilled. It is not uploaded until you approve it. Avoid passwords and authentication secrets.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Button(onClick = { onState(state.copy(captureConfirm = true)) }, enabled = state.captureText.isNotBlank() && state.selectedWorkspaceId.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Review approval") }
       }
