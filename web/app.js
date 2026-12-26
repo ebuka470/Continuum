@@ -467,61 +467,93 @@ async function loadDevices() {
     target.append(card);
   }
 }
+const OAUTH_API = "https://continuum-core.onrender.com";
+
 async function loadConnections() {
-  const result = await api("/api/devices");
-  const devices = result.devices || [];
+  const [deviceResult, connectionResult] = await Promise.all([
+    api("/api/devices"),
+    api("/api/connections?workspace_id=" + encodeURIComponent(workspaceId))
+  ]);
+  const devices = deviceResult.devices || [];
   const platformOf = device => String(device.platform || "").toLowerCase();
   const hasAndroid = devices.some(device => platformOf(device).includes("android"));
   const hasExtension = devices.some(device => ["chrome", "browser", "extension"].some(key => platformOf(device).includes(key)));
   const methods = $("connection-methods");
   methods.replaceChildren();
 
-  const cards = [
-    {
-      title:"Android share target",
-      eyebrow:"USER-INITIATED CAPTURE",
-      status:hasAndroid ? "Device registered" : "Available in Android app",
-      detail:"Share selected text from another app to Continuum. Review it in Capture; nothing is uploaded until you approve it.",
-      note:"Approved captures can sync in the background when Android allows scheduled work."
-    },
-    {
-      title:"Browser extension",
-      eyebrow:"EXPLICIT PAGE SELECTION",
-      status:hasExtension ? "Device registered" : "Available when extension is installed",
-      detail:"Select text and invoke Continuum from the extension. It does not read entire pages or monitor browsing activity.",
-      note:"Each capture is reviewed before it is sent."
-    },
-    {
-      title:"Official provider APIs",
-      eyebrow:"OPTIONAL CONNECTORS",
-      status:"Not connected",
-      detail:"No external AI-provider account is currently linked. Future connectors will use documented APIs and the narrowest available permissions.",
-      note:"No provider is enabled by default. OAuth and source selection will be introduced only when supported and reviewed."
-    },
-    {
-      title:"Manual import",
-      eyebrow:"ALWAYS AVAILABLE",
-      status:"Ready",
-      detail:"Paste project context into the Capture flow when a share target or provider integration is unavailable.",
-      note:"You choose exactly what enters the review screen."
-    }
+  const deviceCards = [
+    {title:"Android share target",eyebrow:"USER-INITIATED CAPTURE",status:hasAndroid?"Device registered":"Available in Android app",detail:"Share selected text from another app to Continuum. Review it in Capture; nothing is uploaded until you approve it.",note:"Approved captures can sync in the background when Android allows scheduled work."},
+    {title:"Browser extension",eyebrow:"EXPLICIT PAGE SELECTION",status:hasExtension?"Device registered":"Available when extension is installed",detail:"Select text and invoke Continuum from the extension. It does not read entire pages or monitor browsing activity.",note:"Each capture is reviewed before it is sent."},
+    {title:"Manual import",eyebrow:"ALWAYS AVAILABLE",status:"Ready",detail:"Paste project context into the Capture flow when a share target or provider integration is unavailable.",note:"You choose exactly what enters the review screen."}
   ];
-  for (const item of cards) {
-    const card = node("article","connection-method");
+  for (const item of deviceCards) {
+    const card=node("article","connection-method");
     card.append(node("p","eyebrow",item.eyebrow),node("h3","",item.title),pill(item.status),node("p","",item.detail),node("p","connection-note",item.note));
     methods.append(card);
   }
+
+  const connected = new Map((connectionResult.connections || []).map(item => [item.provider,item]));
+  const configured = new Map((connectionResult.providers || []).map(item => [item.provider,item.configured]));
+  const providerInfo = [
+    {id:"google",title:"Google",detail:"Connect your Google identity. This initial integration requests basic profile information only.",scopes:"openid · email · profile"},
+    {id:"github",title:"GitHub",detail:"Connect your GitHub identity. This initial integration requests your public profile and email only.",scopes:"read:user · user:email"},
+    {id:"microsoft",title:"Microsoft",detail:"Connect your Microsoft identity. This initial integration requests basic profile information only.",scopes:"openid · profile · email · User.Read"}
+  ];
+  const providerHeading=node("div","connection-provider-heading");
+  providerHeading.append(node("p","eyebrow","ACCOUNT CONNECTIONS"),node("h3","","Connect an app"));
+  methods.append(providerHeading);
+  for (const item of providerInfo) {
+    const existing=connected.get(item.id);
+    const ready=configured.get(item.id)===true;
+    const card=node("article","connection-method oauth-method");
+    const head=node("div","record-top");
+    head.append(node("h3","",item.title),pill(existing?"Connected":ready?"Ready to connect":"Setup required"));
+    card.append(head,node("p","",item.detail),node("p","connection-scopes","Requested permissions: "+item.scopes));
+    if (existing) {
+      card.append(node("p","connection-account","Connected account: "+(existing.account_label||"Account")));
+      const disconnect=node("button","quiet danger","Disconnect");
+      disconnect.type="button";
+      disconnect.addEventListener("click",async()=>{
+        disconnect.disabled=true;
+        try{await api("/api/connections/"+item.id+"?workspace_id="+encodeURIComponent(workspaceId),{method:"DELETE"});notify(item.title+" disconnected from this workspace.");await loadConnections();}
+        catch(error){notify(error.message,true);disconnect.disabled=false;}
+      });
+      card.append(disconnect);
+    } else {
+      const connect=node("button",ready?"secondary":"quiet",ready?"Connect "+item.title:"Not configured yet");
+      connect.type="button";
+      connect.disabled=!ready;
+      connect.addEventListener("click",async()=>{
+        connect.disabled=true;
+        try{
+          if(!token&&refreshToken)await refreshSession();
+          const response=await fetch(OAUTH_API+"/api/connections/oauth/"+item.id+"/start",{
+            method:"POST",credentials:"include",
+            headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},
+            body:JSON.stringify({workspace_id:workspaceId})
+          });
+          const result=await response.json().catch(()=>({}));
+          if(!response.ok||!result.authorization_url)throw new Error(result.message||"Could not start the connection.");
+          window.location.assign(result.authorization_url);
+        }catch(error){notify(error.message,true);connect.disabled=false;}
+      });
+      card.append(connect);
+    }
+    methods.append(card);
+  }
+  const note=node("p","connection-disclosure","Account linking only: these connections currently verify and remember the account. They do not import conversations, files, repositories or messages. Any future content access will require a separate, clearly scoped permission and your explicit selection.");
+  methods.append(note);
 
   const target = $("connection-device-list");
   target.replaceChildren();
   if (!devices.length) return empty(target,"No devices have registered yet. Open Continuum on a device to see it here.");
   for (const device of devices) {
-    const card = node("article","record");
-    const top = node("div","record-top");
-    top.append(node("h3","",device.device_name || "Unnamed device"),pill(device.platform || "unknown"));
+    const card=node("article","record");
+    const top=node("div","record-top");
+    top.append(node("h3","",device.device_name||"Unnamed device"),pill(device.platform||"unknown"));
     card.append(top);
-    const seen = device.last_seen_at ? new Date(device.last_seen_at).toLocaleString() : "Not seen yet";
-    card.append(node("p","", "Last active: " + seen));
+    const seen=device.last_seen_at?new Date(device.last_seen_at).toLocaleString():"Not seen yet";
+    card.append(node("p","","Last active: "+seen));
     target.append(card);
   }
 }
@@ -610,3 +642,10 @@ $("theme-toggle").addEventListener("click", () => {
 
 async function restoreSession(){if(!refreshToken)return;try{await refreshSession();signedIn(true);try{await registerDevice();}catch{}await loadWorkspaces();}catch(error){signedIn(false);notify(error.message || "Could not restore your session. Check your connection and try again.",true);}}
 void restoreSession();
+const oauthReturn = new URLSearchParams(location.search);
+if (oauthReturn.has("connection")) {
+  const provider = oauthReturn.get("provider") || "Provider";
+  const success = oauthReturn.get("connection") === "success";
+  setTimeout(() => notify(success ? provider + " account connected to this workspace." : "Could not connect " + provider + ". Please try again.", !success), 450);
+  history.replaceState({}, "", location.pathname + location.hash);
+}
