@@ -1194,8 +1194,8 @@ private enum class Semantic { Confirmed, Pending, Constraint, Drift, Neutral }
 
 @Composable
 private fun MemoryScreen(state: UiState, onState: (UiState) -> Unit, onOpenNewItem: () -> Unit) {
-  val tabs = listOf("Decisions", "Constraints", "Rejected", "Open")
-  val keys = listOf("decisions", "constraints", "rejected_options", "open_questions")
+  val tabs = listOf("Decisions", "Constraints", "Rejected", "Open", "Implementation")
+  val keys = listOf("decisions", "constraints", "rejected_options", "open_questions", "implementation_state")
   val key = keys[state.memoryTab]
   val array = state.state.optJSONArray(key) ?: JSONArray()
   var selectedMemoryRecord by remember { mutableStateOf<RecordItem?>(null) }
@@ -1266,7 +1266,7 @@ private fun MemoryScreen(state: UiState, onState: (UiState) -> Unit, onOpenNewIt
       AlertDialog(
         onDismissRequest = { selectedMemoryRecord = null },
         title = { Text(record.title) },
-        text = { Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+        text = { Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(9.dp)) {
           if (record.status.isNotBlank()) StatusPill(record.status.uppercase(), when(record.status.lowercase()) { "confirmed" -> Semantic.Confirmed; "proposed","pending" -> Semantic.Pending; "rejected" -> Semantic.Drift; else -> Semantic.Neutral })
           Text(record.detail.ifBlank { "No description was recorded." }, style = MaterialTheme.typography.bodyMedium)
           if (record.metadata.isNotBlank()) Text(record.metadata, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
