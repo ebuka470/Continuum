@@ -21,5 +21,6 @@ jobs:
       - name: Validate web dashboard and Chrome extension JavaScript
         run: |
           node -e "JSON.parse(require('node:fs').readFileSync('extension/manifest.json', 'utf8'))"
+          node -e "JSON.parse(require('node:fs').readFileSync('web/vercel.json', 'utf8'))"
           node --check web/app.js
           node --check extension/popup.js
