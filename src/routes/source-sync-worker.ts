@@ -4,6 +4,7 @@ import { createClient } from '@supabase/supabase-js';
 import { config } from '../config.js';
 import { extractDecisionCandidates } from '../services/extraction.js';
 import { sealProviderToken } from '../services/provider-crypto.js';
+import { createInstallationToken } from '../services/github-app.js';
 
 const tokenKey = () => createHash('sha256').update(config.IDEMPOTENCY_SECRET + ':provider-token:v1').digest();
 function unseal(value: string): string {
@@ -91,7 +92,12 @@ export async function sourceSyncWorkerRoutes(app: FastifyInstance) {
       try {
         const { data: connection, error: connectionError } = await db.from('provider_connections').select('*').eq('id', source.connection_id).maybeSingle();
         if (connectionError || !connection) throw new Error('Provider connection missing; reconnect the account.');
-        const token = await accessToken(db, connection, source.provider);
+        let token = await accessToken(db, connection, source.provider);
+        if (source.provider === 'github') {
+          const { data: installation } = await db.from('github_app_installations').select('installation_id')
+            .eq('workspace_id', source.workspace_id).eq('user_id', source.user_id).maybeSingle();
+          if (installation) token = await createInstallationToken(Number(installation.installation_id));
+        }
         const content = await readSource(source, token);
         if (!content.trim()) {
           await db.from('connected_sources').update({ last_synced_at: new Date().toISOString(), last_error: null }).eq('id', source.id);
