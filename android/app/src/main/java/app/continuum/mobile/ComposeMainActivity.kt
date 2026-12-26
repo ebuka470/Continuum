@@ -29,6 +29,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -427,7 +429,7 @@ class ComposeMainActivity : ComponentActivity() {
     vault.clear()
     accessToken = null
     refreshToken = null
-    ui = ui.copy(stage = EntryStage.ONBOARDING, password = "", workspaces = emptyList(),
+    ui = ui.copy(stage = EntryStage.AUTH, authMode = "signin", password = "", workspaces = emptyList(),
       selectedWorkspaceId = "", state = JSONObject(), destination = Destination.HOME, status = "Signed out.")
   }
 }
@@ -607,6 +609,9 @@ private fun ContinuumRoot(
 private fun OnboardingScreen(state: UiState, onState: (UiState) -> Unit) {
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
+  val pagerState = rememberPagerState(initialPage = state.onboardingPage, pageCount = { 3 })
+  LaunchedEffect(state.onboardingPage) { if (pagerState.currentPage != state.onboardingPage) pagerState.animateScrollToPage(state.onboardingPage) }
+  LaunchedEffect(pagerState.currentPage) { if (pagerState.currentPage != state.onboardingPage) onState(state.copy(onboardingPage = pagerState.currentPage)) }
   val pages = listOf(
     "Your work should remember where you left off." to "Continuum keeps project decisions, constraints and next steps together, so moving between AI assistants does not mean starting over.",
     "Your context stays under your control." to "Nothing is silently collected from other apps. You choose what to share, review what Continuum extracts, and approve changes before they become part of project memory.",
@@ -623,28 +628,32 @@ private fun OnboardingScreen(state: UiState, onState: (UiState) -> Unit) {
       }
       if (state.onboardingPage < 2) TextButton(onClick = { onState(state.copy(onboardingPage = 2)) }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)) { Text("Skip") }
     }
-    Eyebrow("CONTINUITY  ·  0${state.onboardingPage + 1} / 03")
-    Text(pages[state.onboardingPage].first, style = MaterialTheme.typography.displaySmall)
-    Text(pages[state.onboardingPage].second, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    EditorialCard {
-      when (state.onboardingPage) {
-        0 -> {
-          Eyebrow("ONE CONTINUOUS WORKSPACE")
-          Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            listOf("ChatGPT", "Claude", "Gemini").forEachIndexed { index, name ->
-              Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = RoundedCornerShape(12.dp)) { Text(name, Modifier.padding(horizontal = 9.dp, vertical = 10.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary) }
-              if (index < 2) Icon(Icons.AutoMirrored.Outlined.Send, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(13.dp))
+    HorizontalPager(state = pagerState, modifier = Modifier.fillMaxWidth()) { page ->
+      Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Eyebrow("CONTINUITY  ·  0${page + 1} / 03")
+        Text(pages[page].first, style = MaterialTheme.typography.displaySmall)
+        Text(pages[page].second, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        EditorialCard {
+          when (page) {
+            0 -> {
+              Eyebrow("ONE CONTINUOUS WORKSPACE")
+              Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                listOf("ChatGPT", "Claude", "Gemini").forEachIndexed { index, name ->
+                  Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = RoundedCornerShape(12.dp)) { Text(name, Modifier.padding(horizontal = 9.dp, vertical = 10.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary) }
+                  if (index < 2) Icon(Icons.AutoMirrored.Outlined.Send, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(13.dp))
+                }
+              }
+              Text("Decisions · Constraints · Open questions", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+            1 -> {
+              Eyebrow("HUMAN-IN-THE-LOOP")
+              Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Outlined.CheckCircle, null, tint = MaterialTheme.colorScheme.primary); Spacer(Modifier.width(10.dp)); Text("Explicit capture only", style = MaterialTheme.typography.titleMedium) }
+              HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+              Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Outlined.Shield, null, tint = MaterialTheme.colorScheme.primary); Spacer(Modifier.width(10.dp)); Text("No background screen or clipboard hooks", style = MaterialTheme.typography.titleMedium) }
+            }
+            else -> { Eyebrow("HANDOFF DESTINATIONS"); Text("Choose the assistants you use.", style = MaterialTheme.typography.titleMedium); Text("Preferences only. No AI account is connected.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
           }
-          Text("Decisions · Constraints · Open questions", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        1 -> {
-          Eyebrow("HUMAN-IN-THE-LOOP")
-          Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Outlined.CheckCircle, null, tint = MaterialTheme.colorScheme.primary); Spacer(Modifier.width(10.dp)); Text("Explicit capture only", style = MaterialTheme.typography.titleMedium) }
-          HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-          Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Outlined.Shield, null, tint = MaterialTheme.colorScheme.primary); Spacer(Modifier.width(10.dp)); Text("No background screen or clipboard hooks", style = MaterialTheme.typography.titleMedium) }
-        }
-        else -> { Eyebrow("HANDOFF DESTINATIONS"); Text("Choose the assistants you use.", style = MaterialTheme.typography.titleMedium); Text("Preferences only. No AI account is connected.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
       }
     }
     if (state.onboardingPage == 2) {
@@ -675,7 +684,7 @@ private fun OnboardingScreen(state: UiState, onState: (UiState) -> Unit) {
         onState(state.copy(stage = EntryStage.AUTH, authMode = "signup"))
       }
     }, modifier = Modifier.fillMaxWidth().height(54.dp)) { Text(if (state.onboardingPage == 2) "Continue to account" else "Continue") }
-    if (state.onboardingPage == 2) TextButton(onClick = { onState(state.copy(stage = EntryStage.AUTH, authMode = "signin")) }, modifier = Modifier.fillMaxWidth()) { Text("I already have an account · Sign in") }
+    if (state.onboardingPage == 2) TextButton(onClick = { scope.launch { context.continuumDataStore.edit { it[ONBOARDING_COMPLETE] = true } }; onState(state.copy(stage = EntryStage.AUTH, authMode = "signin")) }, modifier = Modifier.fillMaxWidth()) { Text("I already have an account · Sign in") }
   }
 }
 
@@ -815,7 +824,7 @@ private fun HomeScreen(
           Icon(Icons.AutoMirrored.Outlined.Send, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(26.dp))
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          FilledTonalButton(onClick = onCopyPack, enabled = state.handoffPreview.isNotBlank(), modifier = Modifier.weight(1f)) { Icon(Icons.Outlined.ContentCopy, null); Spacer(Modifier.width(6.dp)); Text("Copy Context Pack") }
+          FilledTonalButton(onClick = { if (state.handoffPreview.isBlank()) { onState(state.copy(taskText = "Continue the current project using its confirmed context.")); onGeneratePack() } else onCopyPack() }, enabled = !state.busy, modifier = Modifier.weight(1f)) { Icon(Icons.Outlined.ContentCopy, null); Spacer(Modifier.width(6.dp)); Text("Copy Context Pack") }
           OutlinedButton(onClick = {
             if (state.handoffPreview.isNotBlank()) {
               val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, state.handoffPreview)
@@ -1036,8 +1045,7 @@ private fun ReviewScreen(state: UiState, onReview: (RecordItem) -> Unit, onReloa
           OutlinedButton(onClick = { onResolveDrift(alert.optString("id"), "kept_existing") }, modifier = Modifier.fillMaxWidth()) { Text("Keep existing") }
           Button(onClick = { onResolveDrift(alert.optString("id"), "approved_change") }, modifier = Modifier.fillMaxWidth()) { Text("Approve change") }
           TextButton(onClick = { compareAlert = alert }, modifier = Modifier.fillMaxWidth()) { Text("Compare") }
-          TextButton(onClick = { onResolveDrift(alert.optString("id"), "deferred") }, modifier = Modifier.fillMaxWidth()) { Text("Decide later") }
-          TextButton(onClick = { onResolveDrift(alert.optString("id"), "dismissed") }, modifier = Modifier.fillMaxWidth()) { Text("Dismiss") }
+              TextButton(onClick = { onResolveDrift(alert.optString("id"), "dismissed") }, modifier = Modifier.fillMaxWidth()) { Text("Dismiss") }
         }
       }
     }
@@ -1068,11 +1076,6 @@ private fun ReviewScreen(state: UiState, onReview: (RecordItem) -> Unit, onReloa
             OutlinedButton(onClick = { onReview(candidate.copy(status = "reject")) }, modifier = Modifier.weight(1f)) { Text("Reject") }
           }
         }
-      }
-    }
-    if ((selectedQueue == 0 && state.candidates.isEmpty()) || (selectedQueue == 1 && alerts.length() == 0)) {
-      item {
-        Text("No active conflicts are currently shown.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
       }
     }
   }
