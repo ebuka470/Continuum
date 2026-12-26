@@ -35,7 +35,12 @@ function confirmFlow(message, title = "Confirm this change", actionLabel = "Cont
     const panel = node("div", "flow-dialog-panel");
     const kicker = node("p", "eyebrow", "YOUR APPROVAL");
     const heading = node("h2", "", title);
+    heading.id = "flow-dialog-title";
     const copy = node("p", "muted", message);
+    copy.id = "flow-dialog-description";
+    dialog.setAttribute("aria-labelledby", heading.id);
+    dialog.setAttribute("aria-describedby", copy.id);
+    const previousFocus = document.activeElement;
     const actions = node("div", "flow-dialog-actions");
     const cancel = node("button", "quiet", "Go back");
     const approve = node("button", "primary", actionLabel);
@@ -50,13 +55,14 @@ function confirmFlow(message, title = "Confirm this change", actionLabel = "Cont
       settled = true;
       dialog.close();
       dialog.remove();
+      if (previousFocus && typeof previousFocus.focus === "function") previousFocus.focus();
       resolve(value);
     };
     cancel.addEventListener("click", () => finish(false));
     approve.addEventListener("click", () => finish(true));
     dialog.addEventListener("cancel", event => { event.preventDefault(); finish(false); });
     dialog.showModal();
-    approve.focus();
+    cancel.focus();
   });
 }
 
