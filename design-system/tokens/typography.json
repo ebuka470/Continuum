@@ -1,0 +1,33 @@
+{
+  "fontFamily": "Inter, ui-sans-serif, system-ui, sans-serif",
+  "scale": {
+    "display": {
+      "web": "36–40px",
+      "android": "32–36sp"
+    },
+    "pageTitle": {
+      "web": "28–30px",
+      "android": "26–30sp"
+    },
+    "section": {
+      "web": "20–22px",
+      "android": "20–22sp"
+    },
+    "card": {
+      "web": "16–18px",
+      "android": "16–18sp"
+    },
+    "body": {
+      "web": "14–16px",
+      "android": "14–16sp"
+    },
+    "supporting": {
+      "web": "12–13px",
+      "android": "12–13sp"
+    },
+    "label": {
+      "web": "11–12px",
+      "android": "11–12sp"
+    }
+  }
+}
