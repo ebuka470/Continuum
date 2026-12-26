@@ -444,7 +444,7 @@ class ComposeMainActivity : ComponentActivity() {
     val sourceId = saved.optJSONObject("source")?.optString("id").orEmpty()
     require(sourceId.isNotBlank()) { "The selected source was not saved." }
     val result = withContext(Dispatchers.IO) { api.authorized("POST", "/api/sources/$sourceId/sync", JSONObject(), accessToken!!) }
-    ui = ui.copy(status = if (result.optBoolean("unchanged")) "Approved source checked. No new changes were found." else "Approved source synced. ${result.optInt("candidate_count")} suggestions are ready for review.", busy = false)
+    ui = ui.copy(status = if (result.optBoolean("unchanged")) result.optString("message").ifBlank { "Approved source checked. No new changes were found." } else "Approved source synced. ${result.optInt("candidate_count")} suggestions are ready for review.", busy = false)
     loadConnections()
   }
 
@@ -1193,6 +1193,7 @@ private fun ReviewScreen(state: UiState, onReview: (RecordItem) -> Unit, onReloa
 private fun ConnectionsScreen(state: UiState, onSignOut: () -> Unit, onRefresh: () -> Unit, onConnectProvider: (String) -> Unit, onLoadCatalog: (String) -> Unit, onApproveSource: (SourceChoice) -> Unit, onToggleSource: (String, Boolean) -> Unit, onRemoveSource: (String) -> Unit, onInstallGithubApp: () -> Unit) {
   LazyColumn(contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
     item { Eyebrow("ACCOUNTS & SOURCES"); Text("Connected with intention.", style = MaterialTheme.typography.headlineMedium); Text("Connect Google or GitHub, then approve only the files or repositories Continuum may read.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant); OutlinedButton(onClick = onRefresh, enabled = !state.busy, modifier = Modifier.fillMaxWidth()) { Text("Refresh connections") } }
+    if (state.status.isNotBlank()) item { StatusMessage(state.status) }
     item { EditorialCard {
       Eyebrow("PROVIDER ACCOUNTS")
       listOf("google" to "Google", "github" to "GitHub").forEach { (key, label) ->
