@@ -100,7 +100,8 @@ private val LightScheme = lightColorScheme(
   primaryContainer = Color(0xFFE8EDFF), onPrimaryContainer = Color(0xFF182B72),
   secondary = Color(0xFF27BDAE), onSecondary = Color(0xFF062B2A),
   secondaryContainer = Color(0xFFDDF7F3), onSecondaryContainer = Color(0xFF123F3C),
-  tertiary = Color(0xFF111B2E), onTertiary = Color.White,
+  tertiary = Color(0xFFA66B12), onTertiary = Color.White,
+  tertiaryContainer = Color(0xFFFFF2D8), onTertiaryContainer = Color(0xFF49310A),
   background = Color(0xFFF4F7FB), onBackground = Color(0xFF182235),
   surface = Color(0xFFFFFFFF), onSurface = Color(0xFF182235),
   surfaceVariant = Color(0xFFEAF0F7), onSurfaceVariant = Color(0xFF46546A),
@@ -112,7 +113,8 @@ private val DarkScheme = darkColorScheme(
   primaryContainer = Color(0xFF293A70), onPrimaryContainer = Color(0xFFE8EDFF),
   secondary = Color(0xFF48D4C4), onSecondary = Color(0xFF062B2A),
   secondaryContainer = Color(0xFF173F43), onSecondaryContainer = Color(0xFFDDF7F3),
-  tertiary = Color(0xFFCBD5E3), onTertiary = Color(0xFF182235),
+  tertiary = Color(0xFFF0BD62), onTertiary = Color(0xFF49391F),
+  tertiaryContainer = Color(0xFF49391F), onTertiaryContainer = Color(0xFFFFE6B5),
   background = Color(0xFF111B2E), onBackground = Color(0xFFF2F6FC),
   surface = Color(0xFF182235), onSurface = Color(0xFFF2F6FC),
   surfaceVariant = Color(0xFF26354C), onSurfaceVariant = Color(0xFFCBD5E3),
@@ -866,7 +868,7 @@ private fun MainWorkspaceScreen(
           val version = workspace?.optInt("state_version", 0) ?: 0
           val updatedAt = workspace?.optString("updated_at").orEmpty()
           val syncLabel = if (state.busy) "Syncing…" else if (updatedAt.isNotBlank()) "Synced ${humanTime(updatedAt)}" else "Synced"
-          Row(verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(6.dp).clip(CircleShape).background(if (state.busy) MaterialTheme.colorScheme.tertiary else Color(0xFF1E6B45))); Spacer(Modifier.width(5.dp)); Text("State v$version · $syncLabel", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+          Row(verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(6.dp).clip(CircleShape).background(if (state.busy) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.secondary)); Spacer(Modifier.width(5.dp)); Text("State v$version · $syncLabel", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
       },
       actions = {
@@ -979,7 +981,7 @@ private fun HomeScreen(
         OutlinedButton(onClick = onLoadCandidates, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Outlined.FactCheck, null); Spacer(Modifier.width(8.dp)); Text("Review project state") }
       } else {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceVariant).padding(14.dp)) {
-          Icon(Icons.Outlined.CheckCircle, null, tint = Color(0xFF1E6B45))
+          Icon(Icons.Outlined.CheckCircle, null, tint = MaterialTheme.colorScheme.secondary)
           Spacer(Modifier.width(10.dp))
           Text("All caught up · No conflicts detected", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
         }
@@ -1116,11 +1118,11 @@ private fun ReviewScreen(state: UiState, onReview: (RecordItem) -> Unit, onReloa
       title = { Text("Compare the two records") },
       text = {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-          Text("CONFIRMED", style = MaterialTheme.typography.labelSmall, color = Color(0xFF1E6B45))
+          Text("CONFIRMED", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
           Text(decision?.optString("title").orEmpty().ifBlank { "Confirmed decision" }, fontWeight = FontWeight.SemiBold)
           Text(decision?.optString("description").orEmpty().ifBlank { "The existing decision details are not available in this view." }, style = MaterialTheme.typography.bodySmall)
           HorizontalDivider()
-          Text("PROPOSED", style = MaterialTheme.typography.labelSmall, color = Color(0xFF8A5300))
+          Text("PROPOSED", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiary)
           Text(candidate?.title ?: "Proposed candidate", fontWeight = FontWeight.SemiBold)
           Text(candidate?.detail ?: alert.optString("explanation"), style = MaterialTheme.typography.bodySmall)
           Text("Approving this alert records your review choice; it does not silently rewrite the confirmed decision.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1236,9 +1238,9 @@ private fun MetricCard(label: String, value: String, detail: String, modifier: M
     Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp).heightIn(min = 104.dp).animateContentSize(spring())) {
       Eyebrow(label)
       Text(value, style = MaterialTheme.typography.headlineMedium, color = when (semantic) {
-        Semantic.Confirmed -> Color(0xFF1E6B45)
-        Semantic.Pending -> Color(0xFF8A5300)
-        Semantic.Drift -> Color(0xFFB42318)
+        Semantic.Confirmed -> MaterialTheme.colorScheme.secondary
+        Semantic.Pending -> MaterialTheme.colorScheme.tertiary
+        Semantic.Drift -> MaterialTheme.colorScheme.error
         else -> MaterialTheme.colorScheme.onSurface
       })
       Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -1265,20 +1267,20 @@ private fun Eyebrow(text: String) {
 @Composable
 private fun StatusPill(text: String, semantic: Semantic) {
   val color = when (semantic) {
-    Semantic.Confirmed -> Color(0xFF1E6B45)
-    Semantic.Pending -> Color(0xFF8A5300)
-    Semantic.Drift -> Color(0xFFB42318)
+    Semantic.Confirmed -> MaterialTheme.colorScheme.secondary
+    Semantic.Pending -> MaterialTheme.colorScheme.tertiary
+    Semantic.Drift -> MaterialTheme.colorScheme.error
     Semantic.Constraint -> MaterialTheme.colorScheme.primary
     Semantic.Neutral -> MaterialTheme.colorScheme.onSurfaceVariant
   }
   val container = when (semantic) {
-    Semantic.Confirmed -> Color(0xFFE6F3EC)
-    Semantic.Pending -> Color(0xFFFDF2E1)
-    Semantic.Drift -> Color(0xFFFEE4E2)
-    Semantic.Constraint -> Color(0xFFE4ECF7)
-    Semantic.Neutral -> Color(0xFFEFECE7)
+    Semantic.Confirmed -> MaterialTheme.colorScheme.secondaryContainer
+    Semantic.Pending -> MaterialTheme.colorScheme.tertiaryContainer
+    Semantic.Drift -> MaterialTheme.colorScheme.errorContainer
+    Semantic.Constraint -> MaterialTheme.colorScheme.primaryContainer
+    Semantic.Neutral -> MaterialTheme.colorScheme.surfaceVariant
   }
-  Surface(shape = CircleShape, color = container, border = BorderStroke(1.dp, if (semantic == Semantic.Drift) Color(0xFFFECDCA) else container)) {
+  Surface(shape = CircleShape, color = container, border = BorderStroke(1.dp, if (semantic == Semantic.Drift) MaterialTheme.colorScheme.errorContainer else container)) {
     Text(text, Modifier.padding(horizontal = 10.dp, vertical = 5.dp), style = MaterialTheme.typography.labelSmall, color = color)
   }
 }
