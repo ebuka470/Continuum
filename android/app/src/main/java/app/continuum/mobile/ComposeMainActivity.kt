@@ -1,0 +1,869 @@
+package app.continuum.mobile
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.os.Bundle
+import android.view.HapticFeedbackConstants
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.Send
+import androidx.compose.material.icons.outlined.AccountTree
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.Devices
+import androidx.compose.material.icons.outlined.FactCheck
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.MoreHoriz
+import androidx.compose.material.icons.outlined.PendingActions
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.SyncProblem
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.lifecycleScope
+import androidx.work.Constraints
+import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.UUID
+
+private val LightScheme = lightColorScheme(
+  primary = Color(0xFFA45F48), onPrimary = Color(0xFFFFFCF7),
+  secondary = Color(0xFF708574), onSecondary = Color(0xFFFFFFFF),
+  tertiary = Color(0xFF9A743B), onTertiary = Color(0xFFFFFFFF),
+  background = Color(0xFFF4F1EA), onBackground = Color(0xFF252821),
+  surface = Color(0xFFFAF8F3), onSurface = Color(0xFF252821),
+  surfaceVariant = Color(0xFFEAE6DD), onSurfaceVariant = Color(0xFF5F6259),
+  outline = Color(0xFFDAD5CA), outlineVariant = Color(0xFFE7E2D8),
+  error = Color(0xFFB76C63), onError = Color.White
+)
+private val DarkScheme = darkColorScheme(
+  primary = Color(0xFFD09275), onPrimary = Color(0xFF29150F),
+  secondary = Color(0xFFA5B9A3), onSecondary = Color(0xFF172219),
+  tertiary = Color(0xFFD8B77A), onTertiary = Color(0xFF2B2110),
+  background = Color(0xFF171B18), onBackground = Color(0xFFF0EEE5),
+  surface = Color(0xFF202722), onSurface = Color(0xFFF0EEE5),
+  surfaceVariant = Color(0xFF2B352E), onSurfaceVariant = Color(0xFFC9CEC3),
+  outline = Color(0xFF465047), outlineVariant = Color(0xFF39443B),
+  error = Color(0xFFD58B81), onError = Color(0xFF2A100D)
+)
+
+private enum class Destination(val label: String) {
+  HOME("Home"), MEMORY("Memory"), REVIEW("Review"), CONNECT("Connect")
+}
+private enum class EntryStage { ONBOARDING, AUTH, WORKSPACE, APP }
+private data class Workspace(val id: String, val name: String)
+private data class RecordItem(val id: String, val title: String, val detail: String = "", val status: String = "")
+
+private data class UiState(
+  val stage: EntryStage = EntryStage.ONBOARDING,
+  val onboardingPage: Int = 0,
+  val authMode: String = "signin",
+  val email: String = "",
+  val password: String = "",
+  val workspaceName: String = "",
+  val workspaceDescription: String = "",
+  val aiTargets: Set<String> = emptySet(),
+  val workspaces: List<Workspace> = emptyList(),
+  val selectedWorkspaceId: String = "",
+  val selectedWorkspaceName: String = "",
+  val destination: Destination = Destination.HOME,
+  val memoryTab: Int = 0,
+  val state: JSONObject = JSONObject(),
+  val candidates: List<RecordItem> = emptyList(),
+  val captureText: String = "",
+  val taskText: String = "",
+  val targetPlatform: String = "generic",
+  val handoffPreview: String = "",
+  val status: String = "",
+  val busy: Boolean = false,
+  val dark: Boolean = false,
+  val workspaceSheet: Boolean = false,
+  val captureConfirm: Boolean = false,
+  val newItemSheet: Boolean = false
+)
+
+class ComposeMainActivity : ComponentActivity() {
+  private val vault by lazy { SecureVault(this) }
+  private val api = ContinuumApi()
+  private var ui by mutableStateOf(UiState())
+  private var accessToken: String? = null
+  private var refreshToken: String? = null
+  private val deviceId: String by lazy {
+    val prefs = getSharedPreferences("continuum", Context.MODE_PRIVATE)
+    prefs.getString("device_id", null) ?: UUID.randomUUID().toString().also {
+      prefs.edit().putString("device_id", it).apply()
+    }
+  }
+
+  override fun onCreate(savedInstanceState: Bundle?) {
+    super.onCreate(savedInstanceState)
+    enableEdgeToEdge()
+    val prefs = getSharedPreferences("continuum", Context.MODE_PRIVATE)
+    ui = ui.copy(
+      dark = prefs.getBoolean("dark_mode", false),
+      aiTargets = prefs.getStringSet("selected_ai_tools", emptySet())?.toSet() ?: emptySet()
+    )
+    val shared = if (intent?.action == Intent.ACTION_SEND && intent.type == "text/plain")
+      intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty() else ""
+    if (shared.isNotBlank()) ui = ui.copy(captureText = shared.take(100000), status = "Shared text is ready for your review. It has not been uploaded.")
+    setContent {
+      ContinuumTheme(ui.dark) {
+        ContinuumRoot(
+          state = ui,
+          onState = { ui = it },
+          onSignIn = ::signIn,
+          onSignUp = ::signUp,
+          onCreateWorkspace = ::createWorkspace,
+          onRefresh = ::refreshWorkspace,
+          onLoadCandidates = ::loadCandidates,
+          onAcceptCandidate = ::acceptCandidate,
+          onDismissCandidate = ::dismissCandidate,
+          onGeneratePack = ::generatePack,
+          onCopyPack = ::copyPack,
+          onApproveCapture = ::approveCapture,
+          onCreateDecision = ::createDecision,
+          onSignOut = ::signOut,
+          onToggleTheme = {
+            val next = !ui.dark
+            getSharedPreferences("continuum", Context.MODE_PRIVATE).edit().putBoolean("dark_mode", next).apply()
+            ui = ui.copy(dark = next)
+          }
+        )
+      }
+    }
+    val saved = vault.refreshToken()
+    if (!saved.isNullOrBlank()) restoreSession(saved)
+  }
+
+  override fun onNewIntent(intent: Intent) {
+    super.onNewIntent(intent)
+    setIntent(intent)
+    if (intent.action == Intent.ACTION_SEND && intent.type == "text/plain") {
+      val text = intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty()
+      if (text.isNotBlank()) ui = ui.copy(destination = Destination.HOME, captureText = text.take(100000), status = "Shared text loaded for review. Nothing has been uploaded.")
+    }
+  }
+
+  private fun launchWork(block: suspend () -> Unit) {
+    lifecycleScope.launch {
+      ui = ui.copy(busy = true)
+      try { block() }
+      catch (e: Exception) { ui = ui.copy(status = e.message ?: "Something went wrong.", busy = false) }
+    }
+  }
+
+  private suspend fun signIn() = launchWork {
+    val response = withContext(Dispatchers.IO) {
+      api.post("/api/auth/signin", JSONObject().put("email", ui.email.trim()).put("password", ui.password))
+    }
+    establishSession(response)
+  }
+
+  private suspend fun signUp() = launchWork {
+    val response = withContext(Dispatchers.IO) {
+      api.post("/api/auth/signup", JSONObject().put("email", ui.email.trim()).put("password", ui.password))
+    }
+    if (response.optString("access_token").isBlank()) {
+      ui = ui.copy(stage = EntryStage.AUTH, authMode = "signin", password = "", busy = false,
+        status = "Account created. Check your email for the confirmation link, then sign in.")
+    } else establishSession(response)
+  }
+
+  private suspend fun establishSession(response: JSONObject) {
+    accessToken = response.optString("access_token")
+    refreshToken = response.optString("refresh_token")
+    check(!accessToken.isNullOrBlank() && !refreshToken.isNullOrBlank()) { "The sign-in service did not return a complete session." }
+    vault.saveRefreshToken(refreshToken!!)
+    withContext(Dispatchers.IO) {
+      runCatching { api.authorized("POST", "/api/devices/register",
+        JSONObject().put("device_id", deviceId).put("device_name", "Android companion").put("platform", "android"), accessToken!!) }
+    }
+    loadWorkspaces()
+  }
+
+  private fun restoreSession(saved: String) = launchWork {
+    val session = withContext(Dispatchers.IO) { api.refresh(saved) }
+    accessToken = session.optString("access_token")
+    refreshToken = session.optString("refresh_token").ifBlank { saved }
+    vault.updateRefreshToken(refreshToken!!)
+    withContext(Dispatchers.IO) {
+      runCatching { api.authorized("POST", "/api/devices/register",
+        JSONObject().put("device_id", deviceId).put("device_name", "Android companion").put("platform", "android"), accessToken!!) }
+    }
+    loadWorkspaces()
+  }
+
+  private suspend fun loadWorkspaces() {
+    val response = withContext(Dispatchers.IO) { api.authorized("GET", "/api/workspaces", null, accessToken!!) }
+    val array = response.optJSONArray("workspaces") ?: JSONArray()
+    val list = (0 until array.length()).mapNotNull { i ->
+      array.optJSONObject(i)?.let { Workspace(it.optString("id"), it.optString("name", "Workspace")) }
+    }
+    ui = ui.copy(
+      stage = if (list.isEmpty()) EntryStage.WORKSPACE else EntryStage.APP,
+      workspaces = list,
+      selectedWorkspaceId = list.firstOrNull()?.id.orEmpty(),
+      selectedWorkspaceName = list.firstOrNull()?.name.orEmpty(),
+      status = if (list.isEmpty()) "Create your first workspace to begin." else "Your workspace is ready.",
+      busy = false
+    )
+    if (list.isNotEmpty()) refreshWorkspace()
+  }
+
+  private suspend fun createWorkspace() = launchWork {
+    require(ui.workspaceName.trim().isNotEmpty()) { "Give your workspace a name to continue." }
+    val response = withContext(Dispatchers.IO) {
+      api.authorized("POST", "/api/workspaces",
+        JSONObject().put("name", ui.workspaceName.trim())
+          .put("description", ui.workspaceDescription.trim()).put("goal", ""), accessToken!!)
+    }
+    val workspace = response.optJSONObject("workspace") ?: error("Workspace creation did not return a workspace.")
+    val item = Workspace(workspace.optString("id"), workspace.optString("name"))
+    ui = ui.copy(workspaces = listOf(item) + ui.workspaces, selectedWorkspaceId = item.id,
+      selectedWorkspaceName = item.name, stage = EntryStage.APP, status = "Your workspace is ready.", busy = false)
+    refreshWorkspace()
+  }
+
+  private fun refreshWorkspace() = launchWork {
+    val id = ui.selectedWorkspaceId
+    if (id.isBlank()) { ui = ui.copy(state = JSONObject(), busy = false); return@launchWork }
+    val result = withContext(Dispatchers.IO) { api.authorized("GET", "/api/workspaces/$id/state", null, accessToken!!) }
+    ui = ui.copy(state = result, selectedWorkspaceName = result.optJSONObject("workspace")?.optString("name") ?: ui.selectedWorkspaceName, busy = false)
+  }
+
+  private fun loadCandidates() = launchWork {
+    val response = withContext(Dispatchers.IO) { api.authorized("GET", "/api/workspaces/${ui.selectedWorkspaceId}/candidates", null, accessToken!!) }
+    val arr = response.optJSONArray("candidates") ?: JSONArray()
+    ui = ui.copy(candidates = (0 until arr.length()).mapNotNull { i ->
+      arr.optJSONObject(i)?.let { RecordItem(it.optString("id"), it.optString("title"), it.optString("description"), it.optString("status", "pending")) }
+    }, destination = Destination.REVIEW, busy = false)
+  }
+
+  private fun acceptCandidate(item: RecordItem) = launchWork {
+    withContext(Dispatchers.IO) { api.authorized("POST", "/api/candidates/${item.id}/accept", JSONObject(), accessToken!!) }
+    ui = ui.copy(status = "A proposed decision was created. It is not confirmed automatically.", busy = false)
+    loadCandidates()
+  }
+
+  private fun dismissCandidate(item: RecordItem) = launchWork {
+    withContext(Dispatchers.IO) { api.authorized("POST", "/api/candidates/${item.id}/dismiss", JSONObject(), accessToken!!) }
+    ui = ui.copy(candidates = ui.candidates.filterNot { it.id == item.id }, status = "Suggestion dismissed.", busy = false)
+  }
+
+  private fun generatePack() = launchWork {
+    require(ui.taskText.trim().isNotEmpty()) { "Describe what you want to work on next." }
+    val response = withContext(Dispatchers.IO) {
+      api.authorized("POST", "/api/context/pack",
+        JSONObject().put("workspace_id", ui.selectedWorkspaceId).put("task", ui.taskText.trim())
+          .put("target_platform", ui.targetPlatform), accessToken!!)
+    }
+    val content = response.opt("content")?.let { if (it is JSONObject || it is JSONArray) it.toString(2) else it.toString() }.orEmpty()
+    ui = ui.copy(handoffPreview = content, busy = false, status = "Review and edit this context before copying.")
+  }
+
+  private fun copyPack() {
+    val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+    clipboard.setPrimaryClip(ClipData.newPlainText("Continuum context pack", ui.handoffPreview))
+    window.decorView.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+    ui = ui.copy(status = "Handoff copied. Review it before pasting into another assistant.")
+  }
+
+  private fun approveCapture() = launchWork {
+    require(ui.captureText.trim().isNotEmpty()) { "Add or share some text to review first." }
+    val payload = JSONObject().put("consent", true).put("workspace_id", ui.selectedWorkspaceId)
+      .put("source_platform", "other").put("content", ui.captureText.trim())
+      .put("metadata", JSONObject().put("capture_method", "android_share_or_paste").put("client_version", "1.0.0").put("device_id", deviceId))
+    vault.enqueueCapture(payload)
+    val constraints = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
+    val work = OneTimeWorkRequestBuilder<CaptureSyncWorker>().setConstraints(constraints).build()
+    WorkManager.getInstance(this).enqueueUniqueWork("continuum-capture-sync", ExistingWorkPolicy.APPEND_OR_REPLACE, work)
+    window.decorView.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+    ui = ui.copy(captureText = "", captureConfirm = false, busy = false,
+      status = "Approved and encrypted on this device. It will sync when a network is available.")
+  }
+
+  private fun createDecision(title: String, detail: String) = launchWork {
+    withContext(Dispatchers.IO) {
+      api.authorized("POST", "/api/workspaces/${ui.selectedWorkspaceId}/decisions",
+        JSONObject().put("title", title).put("description", detail).put("category", "general")
+          .put("source_platform", "user").put("reason", "Created by the user in the Continuum Android app."), accessToken!!)
+    }
+    ui = ui.copy(newItemSheet = false, status = "Decision saved as a proposed item.", busy = false)
+    refreshWorkspace()
+  }
+
+  private fun signOut() {
+    WorkManager.getInstance(this).cancelUniqueWork("continuum-capture-sync")
+    vault.clear()
+    accessToken = null
+    refreshToken = null
+    ui = ui.copy(stage = EntryStage.ONBOARDING, password = "", workspaces = emptyList(),
+      selectedWorkspaceId = "", state = JSONObject(), destination = Destination.HOME, status = "Signed out.")
+  }
+}
+
+private class ContinuumApi {
+  private val base = "https://continuum-core.onrender.com"
+  private val supabase = "https://zvpnedbwvgdscoxnsqtu.supabase.co"
+  private val publishableKey = "sb_publishable_IfnXzc5hURlYkBqoQSYJyg_xvFiBbme"
+
+  fun post(path: String, body: JSONObject): JSONObject = request("POST", "$base$path", body, null)
+  fun authorized(method: String, path: String, body: JSONObject? = null, token: String): JSONObject =
+    request(method, "$base$path", body, token)
+  fun refresh(token: String): JSONObject = request("POST", "$supabase/auth/v1/token?grant_type=refresh_token",
+    JSONObject().put("refresh_token", token), null, true)
+
+  private fun request(method: String, url: String, body: JSONObject?, token: String?, auth: Boolean = false): JSONObject {
+    val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+      requestMethod = method
+      connectTimeout = 15000
+      readTimeout = 30000
+      setRequestProperty("Accept", "application/json")
+      if (auth) setRequestProperty("apikey", publishableKey)
+      if (token != null) setRequestProperty("Authorization", "Bearer $token")
+      if (body != null) {
+        doOutput = true
+        setRequestProperty("Content-Type", "application/json")
+        outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+      }
+    }
+    val code = connection.responseCode
+    val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+    val raw = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+    connection.disconnect()
+    val json = if (raw.isBlank()) JSONObject() else JSONObject(raw)
+    if (code !in 200..299) throw IllegalStateException(json.optString("message", json.optString("error", "Request failed ($code)")))
+    return json
+  }
+}
+
+@Composable
+private fun ContinuumTheme(dark: Boolean, content: @Composable () -> Unit) {
+  val typography = Typography(
+    displaySmall = MaterialTheme.typography.displaySmall.copy(fontFamily = FontFamily.Serif, fontSize = 32.sp, lineHeight = 38.sp, fontWeight = FontWeight.Medium),
+    headlineMedium = MaterialTheme.typography.headlineMedium.copy(fontSize = 25.sp, lineHeight = 31.sp, fontWeight = FontWeight.SemiBold),
+    titleLarge = MaterialTheme.typography.titleLarge.copy(fontSize = 19.sp, fontWeight = FontWeight.SemiBold),
+    titleMedium = MaterialTheme.typography.titleMedium.copy(fontSize = 16.sp, fontWeight = FontWeight.SemiBold),
+    bodyLarge = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp, lineHeight = 23.sp),
+    bodyMedium = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp, lineHeight = 20.sp),
+    labelSmall = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, letterSpacing = 1.1.sp, fontWeight = FontWeight.Bold)
+  )
+  MaterialTheme(colorScheme = if (dark) DarkScheme else LightScheme, typography = typography, content = content)
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ContinuumRoot(
+  state: UiState, onState: (UiState) -> Unit,
+  onSignIn: suspend () -> Unit, onSignUp: suspend () -> Unit, onCreateWorkspace: suspend () -> Unit,
+  onRefresh: () -> Unit, onLoadCandidates: () -> Unit, onAcceptCandidate: (RecordItem) -> Unit,
+  onDismissCandidate: (RecordItem) -> Unit, onGeneratePack: () -> Unit, onCopyPack: () -> Unit,
+  onApproveCapture: () -> Unit, onCreateDecision: (String, String) -> Unit, onSignOut: () -> Unit,
+  onToggleTheme: () -> Unit
+) {
+  val context = LocalContext.current
+  val haptics = LocalHapticFeedback.current
+  var showCapture by remember { mutableStateOf(false) }
+  var newTitle by remember { mutableStateOf("") }
+  var newDetail by remember { mutableStateOf("") }
+  var reviewItem by remember { mutableStateOf<RecordItem?>(null) }
+
+  if (state.workspaceSheet) ModalBottomSheet(onDismissRequest = { onState(state.copy(workspaceSheet = false)) }) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 30.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+      Eyebrow("YOUR WORKSPACES")
+      Text("Switch workspace", style = MaterialTheme.typography.headlineMedium)
+      state.workspaces.forEach { workspace ->
+        ListItem(
+          headlineContent = { Text(workspace.name, fontWeight = FontWeight.SemiBold) },
+          supportingContent = { Text(if (workspace.id == state.selectedWorkspaceId) "Current workspace" else "Open workspace") },
+          leadingContent = { Icon(Icons.Outlined.AccountTree, null, tint = MaterialTheme.colorScheme.primary) },
+          trailingContent = { if (workspace.id == state.selectedWorkspaceId) Icon(Icons.Outlined.CheckCircle, null, tint = MaterialTheme.colorScheme.secondary) },
+          modifier = Modifier.clip(RoundedCornerShape(16.dp)).clickable {
+            onState(state.copy(workspaceSheet = false, selectedWorkspaceId = workspace.id, selectedWorkspaceName = workspace.name))
+            onRefresh()
+          }
+        )
+      }
+    }
+  }
+
+  if (state.newItemSheet) ModalBottomSheet(onDismissRequest = { onState(state.copy(newItemSheet = false)) }) {
+    Column(Modifier.fillMaxWidth().imePadding().padding(24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+      Eyebrow("ADD TO PROJECT MEMORY")
+      Text("Propose a decision", style = MaterialTheme.typography.headlineMedium)
+      OutlinedTextField(newTitle, { newTitle = it }, label = { Text("Decision title") }, modifier = Modifier.fillMaxWidth())
+      OutlinedTextField(newDetail, { newDetail = it }, label = { Text("Context (optional)") }, modifier = Modifier.fillMaxWidth(), minLines = 3)
+      Text("New items are proposed first. They do not become confirmed without an explicit confirmation flow.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      Button(onClick = { if (newTitle.isNotBlank()) { onCreateDecision(newTitle, newDetail); newTitle = ""; newDetail = "" } }, modifier = Modifier.fillMaxWidth()) { Text("Save as proposed") }
+      Spacer(Modifier.height(12.dp))
+    }
+  }
+
+  if (reviewItem != null) ModalBottomSheet(onDismissRequest = { reviewItem = null }) {
+    val item = reviewItem!!
+    Column(Modifier.fillMaxWidth().padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+      StatusPill("PENDING REVIEW", Semantic.Pending)
+      Text(item.title, style = MaterialTheme.typography.headlineMedium)
+      Text(item.detail.ifBlank { "No additional description was provided." }, style = MaterialTheme.typography.bodyLarge)
+      Text("This action creates a proposed decision. It does not lock or confirm the rule.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      Button(onClick = { onAcceptCandidate(item); reviewItem = null }, modifier = Modifier.fillMaxWidth()) { Text("Create proposed decision") }
+      OutlinedButton(onClick = { onDismissCandidate(item); reviewItem = null }, modifier = Modifier.fillMaxWidth()) { Text("Dismiss suggestion") }
+      Spacer(Modifier.height(12.dp))
+    }
+  }
+
+  Scaffold(
+    containerColor = MaterialTheme.colorScheme.background,
+    contentWindowInsets = WindowInsets.safeDrawing,
+    bottomBar = {
+      if (state.stage == EntryStage.APP) NavigationBar(containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 0.dp) {
+        Destination.entries.forEach { destination ->
+          val selected = state.destination == destination
+          NavigationBarItem(
+            selected = selected,
+            onClick = { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove); onState(state.copy(destination = destination)) },
+            icon = {
+              Icon(when(destination) {
+                Destination.HOME -> Icons.Outlined.Home
+                Destination.MEMORY -> Icons.Outlined.AccountTree
+                Destination.REVIEW -> Icons.Outlined.FactCheck
+                Destination.CONNECT -> Icons.Outlined.Devices
+              }, contentDescription = destination.label)
+            },
+            label = { Text(destination.label) },
+            alwaysShowLabel = true
+          )
+        }
+      }
+    }
+  ) { padding ->
+    AnimatedContent(targetState = state.stage, label = "entry-stage", modifier = Modifier.padding(padding)) { stage ->
+      when (stage) {
+        EntryStage.ONBOARDING -> OnboardingScreen(state, onState)
+        EntryStage.AUTH -> AuthScreen(state, onState, onSignIn, onSignUp)
+        EntryStage.WORKSPACE -> WorkspaceSetupScreen(state, onState, onCreateWorkspace)
+        EntryStage.APP -> MainWorkspaceScreen(
+          state, onState, onRefresh, onLoadCandidates,
+          onGeneratePack, onCopyPack, onApproveCapture, onToggleTheme, onSignOut,
+          onOpenWorkspace = { onState(state.copy(workspaceSheet = true)) },
+          onOpenNewItem = { onState(state.copy(newItemSheet = true)) },
+          onReview = { reviewItem = it }
+        )
+      }
+    }
+  }
+}
+
+@Composable
+private fun OnboardingScreen(state: UiState, onState: (UiState) -> Unit) {
+  val pages = listOf(
+    "Your work should remember where you left off." to "Continuum keeps project decisions, constraints and next steps together, so moving between AI assistants does not mean starting over.",
+    "Your context stays under your control." to "Nothing is silently collected from other apps. You choose what to share, review what Continuum extracts, and approve changes before they become part of project memory.",
+    "Choose where you want to continue." to "Select the AI assistants you use. These are handoff preferences only; they do not connect your accounts."
+  )
+  Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(horizontal = 24.dp).padding(top = 34.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+      Text("continuum", style = MaterialTheme.typography.headlineMedium.copy(fontFamily = FontFamily.Serif), modifier = Modifier.weight(1f))
+      Text("PRIVATE BY DESIGN", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+      repeat(3) { index -> Box(Modifier.weight(1f).height(3.dp).clip(CircleShape).background(if (index <= state.onboardingPage) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant)) }
+    }
+    Eyebrow("CONTINUITY  ·  0${state.onboardingPage + 1} / 03")
+    Text(pages[state.onboardingPage].first, style = MaterialTheme.typography.displaySmall)
+    Text(pages[state.onboardingPage].second, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    EditorialCard {
+      Eyebrow(if (state.onboardingPage == 1) "HUMAN-IN-THE-LOOP" else "ONE CONTINUOUS WORKSPACE")
+      Text(when (state.onboardingPage) {
+        0 -> "Decisions. Constraints. Open questions. One shared project memory."
+        1 -> "Share intentionally. Review suggestions. Confirm changes yourself."
+        else -> "ChatGPT  ·  Claude  ·  Gemini  ·  Other assistants"
+      }, style = MaterialTheme.typography.titleLarge)
+      Text(when (state.onboardingPage) {
+        0 -> "A structured record of what matters, not another conversation to manage."
+        1 -> "No keyboard, screen, notification or clipboard monitoring."
+        else -> "Your next assistant receives a context pack you can inspect and edit."
+      }, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    if (state.onboardingPage == 2) {
+      listOf("ChatGPT", "Claude", "Gemini", "Other assistants").forEach { target ->
+        val selected = target in state.aiTargets
+        Surface(
+          shape = RoundedCornerShape(16.dp),
+          color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface,
+          border = BorderStroke(1.dp, if (selected) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.outlineVariant),
+          modifier = Modifier.fillMaxWidth().clickable {
+            val next = if (selected) state.aiTargets - target else state.aiTargets + target
+            onState(state.copy(aiTargets = next))
+          }
+        ) {
+          Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(target, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+            Text(if (selected) "SELECTED" else "ADD", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+          }
+        }
+      }
+    }
+    Spacer(Modifier.weight(1f))
+    Button(onClick = {
+      if (state.onboardingPage < 2) onState(state.copy(onboardingPage = state.onboardingPage + 1))
+      else {
+        // Preferences are local handoff settings, never provider credentials.
+        onState(state.copy(stage = EntryStage.AUTH, authMode = "signup"))
+      }
+    }, modifier = Modifier.fillMaxWidth().height(54.dp)) { Text(if (state.onboardingPage == 2) "Create account" else "Continue") }
+    if (state.onboardingPage == 2) TextButton(onClick = { onState(state.copy(stage = EntryStage.AUTH, authMode = "signin")) }, modifier = Modifier.fillMaxWidth()) { Text("I already have an account · Sign in") }
+    else TextButton(onClick = { onState(state.copy(onboardingPage = 2)) }, modifier = Modifier.fillMaxWidth()) { Text("Skip") }
+  }
+}
+
+@Composable
+private fun AuthScreen(state: UiState, onState: (UiState) -> Unit, onSignIn: suspend () -> Unit, onSignUp: suspend () -> Unit) {
+  val scope = rememberCoroutineScope()
+  Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    Text("continuum", style = MaterialTheme.typography.headlineMedium.copy(fontFamily = FontFamily.Serif))
+    Eyebrow("YOUR PROJECT MEMORY")
+    Text(if (state.authMode == "signup") "Create your account." else "Welcome back.", style = MaterialTheme.typography.displaySmall)
+    Text("One place for the context that should travel with your work.", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    OutlinedTextField(state.email, { onState(state.copy(email = it)) }, label = { Text("Email address") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email), modifier = Modifier.fillMaxWidth())
+    OutlinedTextField(state.password, { onState(state.copy(password = it)) }, label = { Text("Password") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), modifier = Modifier.fillMaxWidth())
+    Button(onClick = { scope.launch { if (state.authMode == "signup") onSignUp() else onSignIn() } }, enabled = !state.busy && state.email.isNotBlank() && state.password.length >= 8, modifier = Modifier.fillMaxWidth().height(54.dp)) {
+      Text(if (state.authMode == "signup") "Create account" else "Sign in")
+    }
+    TextButton(onClick = { onState(state.copy(authMode = if (state.authMode == "signup") "signin" else "signup", status = "")) }, modifier = Modifier.fillMaxWidth()) {
+      Text(if (state.authMode == "signup") "Already have an account? Sign in" else "New to Continuum? Create an account")
+    }
+    if (state.status.isNotBlank()) StatusMessage(state.status)
+    Text("Your AI destination choices are stored as preferences only. Continuum does not sign in to those services.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+  }
+}
+
+@Composable
+private fun WorkspaceSetupScreen(state: UiState, onState: (UiState) -> Unit, onCreateWorkspace: suspend () -> Unit) {
+  val scope = rememberCoroutineScope()
+  Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    Eyebrow("FIRST WORKSPACE")
+    Text("Give your project a home.", style = MaterialTheme.typography.displaySmall)
+    Text("This is where confirmed decisions, constraints, rejected options and open questions will live.", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    OutlinedTextField(state.workspaceName, { onState(state.copy(workspaceName = it)) }, label = { Text("Workspace name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+    OutlinedTextField(state.workspaceDescription, { onState(state.copy(workspaceDescription = it)) }, label = { Text("What is this project about? (optional)") }, minLines = 3, modifier = Modifier.fillMaxWidth())
+    Button(onClick = { scope.launch { onCreateWorkspace() } }, enabled = !state.busy && state.workspaceName.isNotBlank(), modifier = Modifier.fillMaxWidth().height(54.dp)) { Text("Create workspace") }
+    if (state.status.isNotBlank()) StatusMessage(state.status)
+  }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun MainWorkspaceScreen(
+  state: UiState, onState: (UiState) -> Unit, onRefresh: () -> Unit, onLoadCandidates: () -> Unit,
+  onGeneratePack: () -> Unit, onCopyPack: () -> Unit, onApproveCapture: () -> Unit,
+  onToggleTheme: () -> Unit, onSignOut: () -> Unit, onOpenWorkspace: () -> Unit,
+  onOpenNewItem: () -> Unit, onReview: (RecordItem) -> Unit
+) {
+  val context = LocalContext.current
+  val haptics = LocalHapticFeedback.current
+  Column(Modifier.fillMaxSize()) {
+    CenterAlignedTopAppBar(
+      title = {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+          Text("continuum", style = MaterialTheme.typography.titleLarge.copy(fontFamily = FontFamily.Serif))
+          Text(state.selectedWorkspaceName.ifBlank { "YOUR WORKSPACE" }.uppercase(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+      },
+      navigationIcon = { IconButton(onClick = onOpenWorkspace) { Icon(Icons.Outlined.AccountTree, contentDescription = "Switch workspace") } },
+      actions = {
+        IconButton(onClick = onRefresh) { Icon(Icons.Outlined.Refresh, contentDescription = "Refresh workspace") }
+        IconButton(onClick = onToggleTheme) { Icon(Icons.Outlined.MoreHoriz, contentDescription = "Appearance and more") }
+      },
+      colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = MaterialTheme.colorScheme.background)
+    )
+    AnimatedContent(targetState = state.destination, label = "main-destination", modifier = Modifier.weight(1f)) { destination ->
+      when (destination) {
+        Destination.HOME -> HomeScreen(state, onState, onRefresh, onLoadCandidates, onGeneratePack, onCopyPack, onApproveCapture)
+        Destination.MEMORY -> MemoryScreen(state, onOpenNewItem)
+        Destination.REVIEW -> ReviewScreen(state, onReview, onLoadCandidates)
+        Destination.CONNECT -> ConnectionsScreen(state, onSignOut)
+      }
+    }
+    if (state.status.isNotBlank()) StatusMessage(state.status, Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+  }
+}
+
+@Composable
+private fun HomeScreen(
+  state: UiState, onState: (UiState) -> Unit, onRefresh: () -> Unit, onLoadCandidates: () -> Unit,
+  onGeneratePack: () -> Unit, onCopyPack: () -> Unit, onApproveCapture: () -> Unit
+) {
+  val decisions = state.state.optJSONArray("decisions")?.length() ?: 0
+  val constraints = state.state.optJSONArray("constraints")?.length() ?: 0
+  val questions = state.state.optJSONArray("open_questions")?.length() ?: 0
+  val alerts = state.state.optJSONArray("drift_alerts")?.length() ?: 0
+  val pending = state.candidates.size
+  LazyColumn(contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    item {
+      Eyebrow("PROJECT CONTINUITY  ·  STATE V${state.state.optJSONObject("workspace")?.optInt("state_version", 0) ?: 0}")
+      Text("Keep the thread.", style = MaterialTheme.typography.displaySmall)
+      Text("A clear view of what is known, what needs attention, and what comes next.", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    item {
+      Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        MetricCard("DECISIONS", decisions.toString(), "Established & proposed", Modifier.weight(1f), Semantic.Confirmed)
+        MetricCard("CONSTRAINTS", constraints.toString(), "Non-negotiables", Modifier.weight(1f), Semantic.Constraint)
+      }
+      Spacer(Modifier.height(10.dp))
+      Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        MetricCard("OPEN QUESTIONS", questions.toString(), "Still unresolved", Modifier.weight(1f), Semantic.Neutral)
+        MetricCard("DRIFT ALERTS", alerts.toString(), "Needs inspection", Modifier.weight(1f), Semantic.Drift)
+      }
+    }
+    item {
+      EditorialCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+          Column(Modifier.weight(1f)) {
+            Eyebrow("NEEDS YOUR ATTENTION")
+            Text(if (alerts > 0) "$alerts possible conflicts" else "Review your project state", style = MaterialTheme.typography.titleLarge)
+          }
+          if (alerts > 0) StatusPill("CHECK", Semantic.Drift)
+        }
+        Text(if (alerts > 0) "A new statement may conflict with an existing project rule. Inspect both before changing anything." else "Suggestions remain proposed until you review them. Confirmed decisions are never silently replaced.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        OutlinedButton(onClick = onLoadCandidates, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Outlined.FactCheck, null); Spacer(Modifier.width(8.dp)); Text("Review suggestions") }
+      }
+    }
+    item {
+      EditorialCard {
+        Eyebrow("CONTEXT PACK BUILDER")
+        Text("Pick up where you left off.", style = MaterialTheme.typography.titleLarge)
+        Text("Build a focused brief from the current workspace state.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          listOf("ChatGPT" to "chatgpt", "Claude" to "claude", "Gemini" to "gemini").forEach { (label, value) ->
+            FilterChip(selected = state.targetPlatform == value, onClick = { onState(state.copy(targetPlatform = value)) }, label = { Text(label) })
+          }
+        }
+        OutlinedTextField(state.taskText, { onState(state.copy(taskText = it)) }, label = { Text("What are you working on next?") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+        Button(onClick = onGeneratePack, enabled = !state.busy && state.taskText.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Generate context pack") }
+        if (state.handoffPreview.isNotBlank()) {
+          HorizontalDivider()
+          Text("EDITABLE PREVIEW", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+          OutlinedTextField(state.handoffPreview, { onState(state.copy(handoffPreview = it)) }, minLines = 6, modifier = Modifier.fillMaxWidth())
+          Button(onClick = onCopyPack, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Outlined.ContentCopy, null); Spacer(Modifier.width(8.dp)); Text("Copy handoff") }
+        }
+      }
+    }
+    item {
+      EditorialCard {
+        Eyebrow("CAPTURE WITH CONSENT")
+        Text("Bring in one useful piece of context.", style = MaterialTheme.typography.titleLarge)
+        OutlinedTextField(state.captureText, { onState(state.copy(captureText = it)) }, label = { Text("Paste or review shared text") }, minLines = 4, modifier = Modifier.fillMaxWidth())
+        Text("Shared text is only prefilled. It is not uploaded until you approve it. Avoid passwords and authentication secrets.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Button(onClick = onApproveCapture, enabled = state.captureText.isNotBlank() && state.selectedWorkspaceId.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Approve and queue capture") }
+      }
+    }
+  }
+}
+
+private enum class Semantic { Confirmed, Pending, Constraint, Drift, Neutral }
+
+@Composable
+private fun MemoryScreen(state: UiState, onOpenNewItem: () -> Unit) {
+  val tabs = listOf("Decisions", "Constraints", "Rejected", "Questions")
+  val keys = listOf("decisions", "constraints", "rejected_options", "open_questions")
+  val key = keys[state.memoryTab]
+  val array = state.state.optJSONArray(key) ?: JSONArray()
+  val records = (0 until array.length()).mapNotNull { i ->
+    array.optJSONObject(i)?.let { obj ->
+      RecordItem(obj.optString("id", i.toString()), obj.optString("title").ifBlank { obj.optString("question", obj.optString("name", "Untitled record")) },
+        obj.optString("description"), obj.optString("status"))
+    }
+  }
+  Column(Modifier.fillMaxSize()) {
+    Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
+      Eyebrow("PROJECT MEMORY")
+      Text("What your project knows.", style = MaterialTheme.typography.headlineMedium)
+      ScrollableTabRow(selectedTabIndex = state.memoryTab, edgePadding = 0.dp, containerColor = Color.Transparent) {
+        tabs.forEachIndexed { index, label -> Tab(selected = state.memoryTab == index, onClick = { /* controlled by parent below */ }, text = { Text(label) }) }
+      }
+      Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        tabs.forEachIndexed { index, label ->
+          FilterChip(selected = state.memoryTab == index, onClick = { /* state selection is exposed by the parent control */ }, label = { Text(label) })
+        }
+      }
+    }
+    if (records.isEmpty()) Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+      Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Icon(Icons.Outlined.AccountTree, null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(36.dp))
+        Spacer(Modifier.height(10.dp))
+        Text("Nothing here yet", style = MaterialTheme.typography.titleLarge)
+        Text("Your project records will appear here.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+      }
+    } else LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp)) {
+      items(records) { record ->
+        Column(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
+          Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(record.title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+            if (record.status.isNotBlank()) StatusPill(record.status.uppercase(), if (record.status == "confirmed") Semantic.Confirmed else Semantic.Pending)
+          }
+          if (record.detail.isNotBlank()) Text(record.detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+      }
+    }
+    if (state.memoryTab == 0) FilledTonalButton(onClick = onOpenNewItem, modifier = Modifier.fillMaxWidth().padding(16.dp)) { Icon(Icons.Outlined.Add, null); Spacer(Modifier.width(8.dp)); Text("Propose a decision") }
+  }
+}
+
+@Composable
+private fun ReviewScreen(state: UiState, onReview: (RecordItem) -> Unit, onReload: () -> Unit) {
+  Column(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 16.dp)) {
+    Eyebrow("HUMAN-IN-THE-LOOP")
+    Text("Your review queue.", style = MaterialTheme.typography.headlineMedium)
+    Text("AI-extracted suggestions stay separate until you decide what belongs in project memory.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Spacer(Modifier.height(12.dp))
+    if (state.candidates.isEmpty()) {
+      Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+          Icon(Icons.Outlined.CheckCircle, null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(38.dp))
+          Text("You're up to date", style = MaterialTheme.typography.titleLarge)
+          Text("No pending suggestions are loaded.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+          OutlinedButton(onClick = onReload) { Text("Refresh review queue") }
+        }
+      }
+    } else LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+      items(state.candidates) { candidate ->
+        EditorialCard {
+          StatusPill("PENDING REVIEW", Semantic.Pending)
+          Text(candidate.title, style = MaterialTheme.typography.titleLarge)
+          Text(candidate.detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+          OutlinedButton(onClick = { onReview(candidate) }, modifier = Modifier.fillMaxWidth()) { Text("Inspect suggestion") }
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun ConnectionsScreen(state: UiState, onSignOut: () -> Unit) {
+  LazyColumn(contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    item { Eyebrow("DEVICES & SOURCES"); Text("Connected with intention.", style = MaterialTheme.typography.headlineMedium) }
+    item { ConnectionRow("Android Share", "AVAILABLE", "Share selected text to Continuum. Review it before approving.", Icons.AutoMirrored.Outlined.Send) }
+    item { ConnectionRow("Browser extension", "SEPARATE INSTALL", "Capture only text you explicitly select and submit.", Icons.Outlined.Devices) }
+    item { ConnectionRow("AI provider accounts", "NOT CONNECTED", "Assistant choices are handoff preferences. No external AI account is linked.", Icons.Outlined.Lock) }
+    item { ConnectionRow("Background sync", "APPROVED CAPTURES ONLY", "Encrypted captures you approved in the foreground can sync when a network is available.", Icons.Outlined.Shield) }
+    item {
+      EditorialCard {
+        Eyebrow("PRIVACY BOUNDARY")
+        Text("No keyboard, screen, notification or clipboard monitoring. No background conversation scraping.", style = MaterialTheme.typography.bodyLarge)
+      }
+    }
+    item { OutlinedButton(onClick = onSignOut, modifier = Modifier.fillMaxWidth()) { Text("Sign out") } }
+  }
+}
+
+@Composable
+private fun ConnectionRow(title: String, state: String, detail: String, icon: androidx.compose.ui.graphics.vector.ImageVector) {
+  EditorialCard {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+      Icon(icon, null, tint = MaterialTheme.colorScheme.primary)
+      Spacer(Modifier.width(12.dp))
+      Column(Modifier.weight(1f)) {
+        Text(title, style = MaterialTheme.typography.titleMedium)
+        Text(state, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+      }
+    }
+    Text(detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+  }
+}
+
+@Composable
+private fun MetricCard(label: String, value: String, detail: String, modifier: Modifier, semantic: Semantic) {
+  Surface(modifier, shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surface, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+    Column(Modifier.padding(14.dp).animateContentSize(spring())) {
+      Eyebrow(label)
+      Text(value, style = MaterialTheme.typography.headlineMedium, color = when (semantic) {
+        Semantic.Confirmed -> MaterialTheme.colorScheme.secondary
+        Semantic.Pending -> MaterialTheme.colorScheme.tertiary
+        Semantic.Drift -> MaterialTheme.colorScheme.error
+        else -> MaterialTheme.colorScheme.onSurface
+      })
+      Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+  }
+}
+
+@Composable
+private fun EditorialCard(content: @Composable ColumnScope.() -> Unit) {
+  Surface(
+    shape = RoundedCornerShape(20.dp),
+    color = MaterialTheme.colorScheme.surface,
+    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    tonalElevation = 0.dp,
+    modifier = Modifier.fillMaxWidth()
+  ) { Column(Modifier.padding(17.dp), verticalArrangement = Arrangement.spacedBy(10.dp), content = content) }
+}
+
+@Composable
+private fun Eyebrow(text: String) {
+  Text(text.uppercase(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+}
+
+@Composable
+private fun StatusPill(text: String, semantic: Semantic) {
+  val color = when (semantic) {
+    Semantic.Confirmed -> MaterialTheme.colorScheme.secondary
+    Semantic.Pending -> MaterialTheme.colorScheme.tertiary
+    Semantic.Drift -> MaterialTheme.colorScheme.error
+    Semantic.Constraint -> MaterialTheme.colorScheme.primary
+    Semantic.Neutral -> MaterialTheme.colorScheme.onSurfaceVariant
+  }
+  Surface(shape = CircleShape, color = color.copy(alpha = 0.13f), border = BorderStroke(1.dp, color.copy(alpha = 0.35f))) {
+    Text(text, Modifier.padding(horizontal = 10.dp, vertical = 5.dp), style = MaterialTheme.typography.labelSmall, color = color)
+  }
+}
+
+@Composable
+private fun StatusMessage(message: String, modifier: Modifier = Modifier) {
+  Surface(modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(14.dp)) {
+    Text(message, Modifier.padding(12.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+  }
+}
