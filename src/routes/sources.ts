@@ -12,6 +12,10 @@ const sourceInput = z.object({
   external_id: z.string().trim().min(1).max(500),
   display_name: z.string().trim().min(1).max(300),
   mime_type: z.string().max(160).optional()
+}).superRefine((value, ctx) => {
+  if (value.provider === 'github' && !/^[A-Za-z0-9_.-]+\\/[A-Za-z0-9_.-]+$/.test(value.external_id)) {
+    ctx.addIssue({ code: 'custom', path: ['external_id'], message: 'GitHub source must be an owner/repository pair.' });
+  }
 });
 const key = () => createHash('sha256').update(config.IDEMPOTENCY_SECRET + ':provider-token:v1').digest();
 function unseal(value: string): string {
@@ -69,14 +73,16 @@ async function tokenFor(client: any, connection: any, provider: 'google' | 'gith
 }
 async function readGoogleFile(fileId: string, mimeType: string, token: string) {
   const id = encodeURIComponent(fileId);
-  const isGoogleDoc = mimeType.startsWith('application/vnd.google-apps.');
+  const isGoogleDoc = mimeType === 'application/vnd.google-apps.document';
+  if (!isGoogleDoc && !['text/plain','text/markdown','text/csv','text/html'].includes(mimeType)) {
+    throw new Error('Only Google Docs and supported text files can be synced in this release.');
+  }
   const url = isGoogleDoc
     ? 'https://www.googleapis.com/drive/v3/files/' + id + '/export?mimeType=text/plain'
     : 'https://www.googleapis.com/drive/v3/files/' + id + '?alt=media';
   const response = await providerFetch(url, token, 'google');
   const text = await response.text();
   if (text.length > 100000) return text.slice(0, 100000);
-  if (!isGoogleDoc && !mimeType.startsWith('text/')) throw new Error('Only text files and Google Docs can be synced in this release.');
   return text;
 }
 async function readGitHubRepo(repo: string, token: string) {
