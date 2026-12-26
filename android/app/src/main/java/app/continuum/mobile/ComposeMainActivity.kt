@@ -552,7 +552,7 @@ class ComposeMainActivity : ComponentActivity() {
     }
     val payload = JSONObject().put("consent", true).put("workspace_id", ui.selectedWorkspaceId)
        .put("source_platform", ui.captureSourcePlatform).put("content", ui.captureText.trim())
-      .put("metadata", JSONObject().put("capture_method", if (ui.captureSourceConversation.isNotBlank()) "public_shared_link" else "android_share_or_paste").put("client_version", "1.0.0").put("device_id", deviceId))
+      .put("metadata", JSONObject().put("capture_method", if (ui.captureSourceConversation.isNotBlank()) "public_shared_link" else "android_share_or_paste").put("client_version", "1.0.0").put("device_id", deviceId).put("capture_id", UUID.randomUUID().toString()))
     if (ui.captureSourceConversation.isNotBlank()) payload.put("source_conversation", ui.captureSourceConversation)
     vault.enqueueCapture(payload)
     val constraints = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
