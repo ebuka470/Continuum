@@ -146,7 +146,7 @@ export function parseSharedConversation(html: string, provider: SharedProvider):
     const body = item.content ?? item.message ?? item.text ?? item.parts;
     if (body !== undefined && ['user','assistant','system'].includes(role)) add(role, body);
     for (const [key, child] of Object.entries(item)) {
-      if (key !== 'content' && key !== 'message' && key !== 'text') visit(child, depth + 1);
+      if (key !== 'content' && key !== 'text') visit(child, depth + 1);
     }
   };
   // Provider share pages move their hydration payloads between script IDs and
