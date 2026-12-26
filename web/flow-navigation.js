@@ -4,12 +4,12 @@
   const title = document.getElementById('page-title');
   const views = {
     overview: ['overview','workspace-map-panel','attention-panel'],
-    memory: ['decisions','project-state'],
-    review: ['candidates','drift'],
-    connections: ['connections','devices','history']
+    memory: ['memory-page-header','decisions','project-state'],
+    review: ['review-page-header','candidates','drift'],
+    connections: ['connect-page-header','connections','devices','history']
   };
   const labels = {overview:'Your workspace',memory:'Project memory',review:'Review & resolve',connections:'Connections'};
-  const sections = ['overview','workspace-map-panel','attention-panel','decisions','project-state','candidates','drift','connections','devices','history'];
+  const sections = ['overview','workspace-map-panel','attention-panel','memory-page-header','decisions','project-state','review-page-header','candidates','drift','connect-page-header','connections','devices','history'];
   const contextPack = document.querySelector('.section-grid > .panel:nth-child(2)');
   const decisionPanel = document.querySelector('.section-grid > .panel:first-child');
   const legacyHashes = {overview:'overview',decisions:'memory','project-state':'memory',candidates:'review',drift:'review',connections:'connections',devices:'connections',history:'connections','workspace-map-panel':'overview','attention-panel':'overview'};
