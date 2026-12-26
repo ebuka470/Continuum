@@ -23,7 +23,7 @@ function open(value:string):State|null {
   } catch { return null; }
 }
 function redirect(reply:FastifyReply,ok:boolean) {
-  const url=new URL('/',config.APP_BASE_URL); url.searchParams.set('github_app_install',ok?'success':'error');
+  const url=new URL('continuum://github-app/callback'); url.searchParams.set('github_app_install',ok?'success':'error');
   return reply.code(302).header('Location',url.toString()).send();
 }
 export async function githubAppRoutes(app:FastifyInstance) {

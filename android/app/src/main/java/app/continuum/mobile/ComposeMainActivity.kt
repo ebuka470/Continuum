@@ -166,6 +166,7 @@ class ComposeMainActivity : ComponentActivity() {
   private val api = ContinuumApi()
   private var ui by mutableStateOf(UiState())
   private var accessToken: String? = null
+  private var pendingConnectionRefresh = false
   private var refreshToken: String? = null
   private val deviceId: String by lazy {
     val prefs = getSharedPreferences("continuum", Context.MODE_PRIVATE)
@@ -186,6 +187,7 @@ class ComposeMainActivity : ComponentActivity() {
     val shared = if (intent?.action == Intent.ACTION_SEND && intent.type == "text/plain")
       intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty() else ""
     if (shared.isNotBlank()) ui = ui.copy(captureText = shared.take(100000), status = "Shared text is ready for your review. It has not been uploaded.")
+    handleAuthReturn(intent)
     setContent {
       SideEffect {
         val flags = window.decorView.systemUiVisibility
@@ -235,6 +237,7 @@ class ComposeMainActivity : ComponentActivity() {
   override fun onNewIntent(intent: Intent) {
     super.onNewIntent(intent)
     setIntent(intent)
+    handleAuthReturn(intent)
     if (intent.action == Intent.ACTION_SEND && intent.type == "text/plain") {
       val text = intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty()
       if (text.isNotBlank()) ui = ui.copy(destination = Destination.HOME, captureText = text.take(100000), status = "Shared text loaded for review. Nothing has been uploaded.")
@@ -311,6 +314,10 @@ class ComposeMainActivity : ComponentActivity() {
       busy = false
     )
     if (list.isNotEmpty()) refreshWorkspace()
+    if (pendingConnectionRefresh && list.isNotEmpty()) {
+      pendingConnectionRefresh = false
+      loadConnections()
+    }
   }
 
   private suspend fun createWorkspace() = launchWork {
@@ -379,6 +386,32 @@ class ComposeMainActivity : ComponentActivity() {
     val connections = (0 until connectionArray.length()).mapNotNull { i -> connectionArray.optJSONObject(i)?.let { obj -> RecordItem(obj.optString("provider"), obj.optString("provider").replaceFirstChar { it.uppercase() }, obj.optString("account_label"), "CONNECTED", obj.optJSONArray("scopes")?.let { a -> (0 until a.length()).joinToString(" · ") { n -> a.optString(n) } }.orEmpty()) } }
     val sources = (0 until sourceArray.length()).mapNotNull { i -> sourceArray.optJSONObject(i)?.let { obj -> RecordItem(obj.optString("id"), obj.optString("display_name"), obj.optString("provider") + " · " + obj.optString("external_id"), if (obj.optBoolean("sync_enabled")) "ACTIVE" else "PAUSED", obj.optString("last_error").ifBlank { obj.optString("last_synced_at").ifBlank { "Not synced yet" } }) } }
     ui = ui.copy(devices = devices.distinctBy { it.title.trim().lowercase() + "|" + it.detail.substringBefore(" ·").trim().lowercase() }, history = history, providerConnections = connections, approvedSources = sources, busy = false)
+  }
+
+  private fun handleAuthReturn(intent: Intent?) {
+    val uri = intent?.data ?: return
+    if (uri.scheme != "continuum") return
+    val isGithubApp = uri.host == "github-app"
+    val success = if (isGithubApp) uri.getQueryParameter("github_app_install") == "success"
+      else uri.getQueryParameter("connection") == "success"
+    val provider = uri.getQueryParameter("provider")?.replaceFirstChar { it.uppercase() } ?: "Google/GitHub"
+    ui = ui.copy(
+      destination = Destination.CONNECT,
+      status = if (success) {
+        if (isGithubApp) "GitHub App installation completed. Refreshing your connections…"
+        else "$provider account connected. Refreshing your connections…"
+      } else {
+        if (isGithubApp) "GitHub App installation was not completed. You can try again."
+        else "$provider connection was not completed. You can try again."
+      }
+    )
+    if (success) {
+      pendingConnectionRefresh = true
+      if (!accessToken.isNullOrBlank() && ui.selectedWorkspaceId.isNotBlank()) {
+        pendingConnectionRefresh = false
+        loadConnections()
+      }
+    }
   }
 
   private fun connectProvider(provider: String) = launchWork {
