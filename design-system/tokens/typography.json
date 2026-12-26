@@ -31,7 +31,8 @@
     }
   },
   "webSource": "https://rsms.me/inter/inter.css",
-  "android": "Native Compose typography maps to the same Inter hierarchy and semantic sizes; the Android font binary is not yet bundled, so system sans-serif remains the current family fallback.",
+  "androidSource": "https://github.com/rsms/inter",
+  "androidResource": "Generated and SHA-1 verified from pinned InterVariable.ttf upstream commit during Gradle preBuild.",
   "weights": {
     "regular": 400,
     "medium": 500,
