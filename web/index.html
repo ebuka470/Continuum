@@ -51,7 +51,12 @@
         </div>
       </header>
 
-      <section id="login-view" class="login-layout">
+      <section id="session-restore-view" class="session-restore" aria-live="polite">
+        <div class="session-restore-mark" aria-hidden="true">↻</div>
+        <h2>Continuing your workspace…</h2>
+        <p class="muted">Restoring your secure session.</p>
+      </section>
+      <section id="login-view" class="login-layout" hidden>
   <div class="intro"><p class="eyebrow">CONTINUITY FOR IMPORTANT WORK</p><h2>One clear project state. Every AI conversation.</h2><p>Keep decisions, constraints and next steps together. Share only the context you choose, whenever you switch assistants.</p><div class="trust-line"><span>Private by design</span><span>Human-approved decisions</span><span>No automatic capture</span></div></div>
   <div class="auth-card"><div class="auth-tabs" role="tablist" aria-label="Account access"><button id="signin-tab" class="auth-tab active" type="button" aria-selected="true">Sign in</button><button id="signup-tab" class="auth-tab" type="button" aria-selected="false">Create account</button></div>
     <form id="login-form" class="login-card"><h2 id="auth-title">Welcome back</h2><p id="auth-subtitle" class="muted">Sign in to continue to your workspace.</p><label>Email address<input id="email" type="email" autocomplete="email" placeholder="you@example.com" required></label><label>Password<input id="password" type="password" autocomplete="current-password" minlength="1" placeholder="Your password" required></label><div class="auth-recovery"><button id="forgot-password" class="inline-link" type="button">Forgot password?</button></div><button id="auth-submit" type="submit" class="primary">Sign in</button><p id="login-error" class="error" role="alert"></p><p id="auth-footnote" class="auth-footnote">New to Continuum? <button id="switch-signup" class="inline-link" type="button">Create an account</button></p></form>
