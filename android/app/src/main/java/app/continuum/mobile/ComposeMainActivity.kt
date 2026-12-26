@@ -1165,7 +1165,18 @@ private fun MemoryScreen(state: UiState, onState: (UiState) -> Unit, onOpenNewIt
 private fun ReviewScreen(state: UiState, onReview: (RecordItem) -> Unit, onReload: () -> Unit, onResolveDrift: (String, String) -> Unit) {
   val alerts = state.state.optJSONArray("drift_alerts") ?: JSONArray()
   var compareAlert by remember { mutableStateOf<JSONObject?>(null) }
+  var approveAlert by remember { mutableStateOf<JSONObject?>(null) }
   var selectedQueue by remember(alerts.length()) { mutableStateOf(if (alerts.length() > 0) 1 else 0) }
+  if (approveAlert != null) {
+    val alert = approveAlert!!
+    AlertDialog(
+      onDismissRequest = { approveAlert = null },
+      title = { Text("Approve this proposed change?") },
+      text = { Text("This records your approval for the drift alert. Review the comparison first if you are unsure; the existing confirmed decision is not silently rewritten.") },
+      confirmButton = { TextButton(onClick = { onResolveDrift(alert.optString("id"), "approved_change"); approveAlert = null }) { Text("Approve change") } },
+      dismissButton = { TextButton(onClick = { approveAlert = null }) { Text("Go back") } }
+    )
+  }
   if (compareAlert != null) {
     val alert = compareAlert!!
     val decision = (0 until (state.state.optJSONArray("decisions")?.length() ?: 0))
@@ -1212,7 +1223,7 @@ private fun ReviewScreen(state: UiState, onReview: (RecordItem) -> Unit, onReloa
           Text(alert.optString("explanation"), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
           Text("This is a review signal. It does not change confirmed project memory.", style = MaterialTheme.typography.bodySmall)
           OutlinedButton(onClick = { onResolveDrift(alert.optString("id"), "kept_existing") }, modifier = Modifier.fillMaxWidth()) { Text("Keep existing") }
-          Button(onClick = { onResolveDrift(alert.optString("id"), "approved_change") }, modifier = Modifier.fillMaxWidth()) { Text("Approve change") }
+          Button(onClick = { approveAlert = alert }, modifier = Modifier.fillMaxWidth()) { Text("Approve change") }
           TextButton(onClick = { compareAlert = alert }, modifier = Modifier.fillMaxWidth()) { Text("Compare") }
               TextButton(onClick = { onResolveDrift(alert.optString("id"), "dismissed") }, modifier = Modifier.fillMaxWidth()) { Text("Dismiss") }
         }
@@ -1252,6 +1263,17 @@ private fun ReviewScreen(state: UiState, onReview: (RecordItem) -> Unit, onReloa
 
 @Composable
 private fun ConnectionsScreen(state: UiState, onSignOut: () -> Unit, onRefresh: () -> Unit, onConnectProvider: (String) -> Unit, onLoadCatalog: (String) -> Unit, onApproveSource: (SourceChoice) -> Unit, onToggleSource: (String, Boolean) -> Unit, onRemoveSource: (String) -> Unit, onInstallGithubApp: () -> Unit) {
+  var sourceToRemove by remember { mutableStateOf<RecordItem?>(null) }
+  if (sourceToRemove != null) {
+    val source = sourceToRemove!!
+    AlertDialog(
+      onDismissRequest = { sourceToRemove = null },
+      title = { Text("Remove approved source?") },
+      text = { Text("Continuum will stop syncing ${source.title}. Existing project records created from earlier syncs remain in your workspace.") },
+      confirmButton = { TextButton(onClick = { onRemoveSource(source.id); sourceToRemove = null }) { Text("Remove source") } },
+      dismissButton = { TextButton(onClick = { sourceToRemove = null }) { Text("Keep source") } }
+    )
+  }
   LazyColumn(contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
     item { FlowPageHeader("ACCOUNTS & SOURCES", "Connected with intention.", "Connect Google or GitHub, then approve only the files or repositories Continuum may read.", "Authorization and source approval are separate."); OutlinedButton(onClick = onRefresh, enabled = !state.busy, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Outlined.Refresh, null); Spacer(Modifier.width(8.dp)); Text("Refresh connections") } }
     item { FlowCard {
@@ -1266,7 +1288,7 @@ private fun ConnectionsScreen(state: UiState, onSignOut: () -> Unit, onRefresh: 
     item { FlowCard { Eyebrow("GITHUB PRIVATE REPOSITORIES"); Text("Install the Continuum GitHub App", style = MaterialTheme.typography.titleMedium); Text("The GitHub App separately grants repository access, limited to repositories you select during installation.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant); OutlinedButton(onClick = onInstallGithubApp, enabled = !state.busy && state.providerConnections.any { it.id == "github" }, modifier = Modifier.fillMaxWidth()) { Text("Install / manage GitHub App") } } }
     item { FlowCard { Eyebrow("CHOOSE WHAT CONTINUUM CAN READ"); Text("Google Drive", style = MaterialTheme.typography.titleMedium); Text("Browse Drive files after connecting Google. Only selected supported text files and Google Docs are synced.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant); OutlinedButton(onClick = { onLoadCatalog("google") }, enabled = !state.busy && state.providerConnections.any { it.id == "google" }, modifier = Modifier.fillMaxWidth()) { Text("Browse Google Drive") }; HorizontalDivider(); Text("GitHub repositories", style = MaterialTheme.typography.titleMedium); Text("Browse repositories available to your account or GitHub App installation.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant); OutlinedButton(onClick = { onLoadCatalog("github") }, enabled = !state.busy && state.providerConnections.any { it.id == "github" }, modifier = Modifier.fillMaxWidth()) { Text("Browse GitHub repositories") } } }
     if (state.sourceCatalog.isNotEmpty()) item { FlowCard { Eyebrow("AVAILABLE ${state.catalogProvider.uppercase()} SOURCES"); state.sourceCatalog.forEach { source -> Row(verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text(source.name, style = MaterialTheme.typography.titleSmall); Text(source.id, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis) }; Button(onClick = { onApproveSource(source) }, enabled = !state.busy) { Text("Approve & sync") } }; HorizontalDivider() } } }
-    item { FlowCard { Eyebrow("APPROVED SOURCES"); if (state.approvedSources.isEmpty()) Text("No sources approved yet.", color = MaterialTheme.colorScheme.onSurfaceVariant); state.approvedSources.forEach { source -> Text(source.title, style = MaterialTheme.typography.titleMedium); Text(source.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant); Text(source.metadata, style = MaterialTheme.typography.labelSmall); Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { OutlinedButton(onClick = { onToggleSource(source.id, source.status != "ACTIVE") }, enabled = !state.busy, modifier = Modifier.weight(1f)) { Text(if (source.status == "ACTIVE") "Pause" else "Resume") }; TextButton(onClick = { onRemoveSource(source.id) }, enabled = !state.busy) { Text("Remove") } }; HorizontalDivider() } } }
+    item { FlowCard { Eyebrow("APPROVED SOURCES"); if (state.approvedSources.isEmpty()) Text("No sources approved yet.", color = MaterialTheme.colorScheme.onSurfaceVariant); state.approvedSources.forEach { source -> Text(source.title, style = MaterialTheme.typography.titleMedium); Text(source.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant); Text(source.metadata, style = MaterialTheme.typography.labelSmall); Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { OutlinedButton(onClick = { onToggleSource(source.id, source.status != "ACTIVE") }, enabled = !state.busy, modifier = Modifier.weight(1f)) { Text(if (source.status == "ACTIVE") "Pause" else "Resume") }; TextButton(onClick = { sourceToRemove = source }, enabled = !state.busy) { Text("Remove") } }; HorizontalDivider() } } }
     item { FlowCard { Eyebrow("YOUR DEVICES"); if (state.devices.isEmpty()) Text("No registered devices found.", color = MaterialTheme.colorScheme.onSurfaceVariant); state.devices.forEach { device -> Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Outlined.Devices, null, tint = MaterialTheme.colorScheme.primary); Spacer(Modifier.width(12.dp)); Column { Text(device.title, style = MaterialTheme.typography.titleMedium); Text(device.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } }; HorizontalDivider() } } }
     item { ConnectionRow("Android Share", "AVAILABLE", "Share selected text to Continuum. Review it before approving.", Icons.AutoMirrored.Outlined.Send) }
     item { ConnectionRow("Background sync", "APPROVED SOURCES ONLY", "Only sources you approved can be synced. Pause or remove each source at any time.", Icons.Outlined.Shield) }
