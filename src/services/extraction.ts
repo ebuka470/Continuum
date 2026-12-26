@@ -32,7 +32,7 @@ export async function extractDecisionCandidates(content: string): Promise<Extrac
         systemInstruction: { parts: [{ text: extractionInstruction }] },
         contents: [{ role: 'user', parts: [{ text: content.slice(0, 100000) }] }],
         generationConfig: {
-          temperature: 0,
+          thinkingConfig: { thinkingLevel: 'MINIMAL' },
           responseMimeType: 'application/json',
           responseSchema: {
             type: 'OBJECT',
