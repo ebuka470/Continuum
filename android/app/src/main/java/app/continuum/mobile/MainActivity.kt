@@ -491,39 +491,6 @@ class MainActivity : Activity() {
     }
   }
 
-  private fun contextConstellation(): View {
-    val canvas = LinearLayout(this).apply {
-      orientation = LinearLayout.VERTICAL
-      setPadding(dp(13), dp(13), dp(13), dp(13))
-      background = rounded(if (darkMode) 0xFF18211C.toInt() else 0xFF252D27.toInt(), 14)
-    }
-    canvas.addView(TextView(this).apply {
-      text = "PROJECT CONTEXT  /  LIVE MAP"
-      textSize = 9f
-      letterSpacing = .14f
-      setTypeface(null, Typeface.BOLD)
-      setTextColor(if (darkMode) 0xFFA5B9A3.toInt() else 0xFFC5CDBD.toInt())
-      setPadding(0, 0, 0, dp(9))
-    })
-    val nodes = listOf(
-      "DECISIONS" to "Confirmed direction",
-      "CONSTRAINTS" to "What must remain true",
-      "OPEN QUESTIONS" to "What needs resolving"
-    )
-    nodes.forEachIndexed { index, pair ->
-      val line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL }
-      addViewDot(line, if (index == 0) 0xFFD09275.toInt() else 0xFFA5B9A3.toInt())
-      val copy = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(10), 0, 0, 0) }
-      copy.addView(TextView(this).apply { text = pair.first; textSize = 8.5f; letterSpacing = .12f; setTypeface(null, Typeface.BOLD); setTextColor(0xFFD8D9CF.toInt()) })
-      copy.addView(TextView(this).apply { text = pair.second; textSize = 12f; setTextColor(0xFFF3F0E7.toInt()) })
-      line.addView(copy, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-      line.addView(TextView(this).apply { text = "↗"; textSize = 15f; setTextColor(0xFFB6C1B3.toInt()) })
-      canvas.addView(line, matchWidth().apply { bottomMargin = dp(8) })
-      if (index < nodes.lastIndex) canvas.addView(View(this).apply { setBackgroundColor(0xFF59665A.toInt()) }, LinearLayout.LayoutParams(dp(1), dp(10)).apply { leftMargin = dp(8) })
-    }
-    return canvas
-  }
-
   private fun addViewDot(parent: LinearLayout, color: Int) {
     parent.addView(View(this).apply {
       background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(color) }
