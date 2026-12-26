@@ -1,5 +1,6 @@
 import type { FastifyInstance } from 'fastify';
-import { contextSchema, uuidSchema } from '../domain/schemas.js';\nimport { z } from 'zod';
+import { contextSchema, uuidSchema } from '../domain/schemas.js';
+import { z } from 'zod';
 import { compileContext } from '../domain/context-compiler.js';
 
 export async function contextRoutes(app: FastifyInstance) {
