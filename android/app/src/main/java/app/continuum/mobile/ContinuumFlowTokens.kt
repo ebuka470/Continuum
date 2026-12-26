@@ -4,7 +4,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 
 /**
  * Android adaptation of the shared design-system token JSON files.
@@ -51,7 +53,7 @@ internal object FlowDimensions {
 
 
 internal object FlowTypography {
-  val family: FontFamily = FontFamily.SansSerif
+  val family: FontFamily = FontFamily(Font(R.font.inter_variable, FontWeight.Normal))
   val displaySize = 34.sp
   val displayLineHeight = 40.sp
   val pageTitleSize = 28.sp
