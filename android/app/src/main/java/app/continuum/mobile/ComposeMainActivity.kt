@@ -704,8 +704,11 @@ private fun MainWorkspaceScreen(
             Spacer(Modifier.width(4.dp))
             Text("▾", color = MaterialTheme.colorScheme.primary)
           }
-          val version = state.state.optJSONObject("workspace")?.optInt("state_version", 0) ?: 0
-          Text("State v$version · " + if (state.busy) "Syncing…" else "Synced", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+          val workspace = state.state.optJSONObject("workspace")
+          val version = workspace?.optInt("state_version", 0) ?: 0
+          val updatedAt = workspace?.optString("updated_at").orEmpty()
+          val syncLabel = if (state.busy) "Syncing…" else if (updatedAt.isNotBlank()) "Synced ${humanTime(updatedAt)}" else "Synced"
+          Text("State v$version · $syncLabel", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
       },
       actions = {
