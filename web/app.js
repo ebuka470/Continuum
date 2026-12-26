@@ -556,6 +556,7 @@ async function loadContextPacks() {
   }
 }
 
+$("refresh-workspace-map").addEventListener("click",async()=>{const button=$("refresh-workspace-map");button.disabled=true;try{const result=await api("/api/workspaces/"+encodeURIComponent(workspaceId)+"/state");renderWorkspaceMap(result.workspace,result);notify("Context map refreshed from the latest workspace state.");}catch(e){notify(e.message,true);}finally{button.disabled=false;}});
 $("refresh-candidates").addEventListener("click",async()=>{try{await loadCandidates();notify("Suggestions refreshed.");}catch(e){notify(e.message,true);}});
 $("check-drift").addEventListener("click",async()=>{try{const r=await api("/api/drift/check",{method:"POST",body:JSON.stringify({workspace_id:workspaceId,source_platform:"user"})});notify(r.created+" new conflict(s) found.");await refreshWorkspace();}catch(e){notify(e.message,true);}});
 $("refresh-history").addEventListener("click",async()=>{try{await loadHistory();notify("History refreshed.");}catch(e){notify(e.message,true);}});
