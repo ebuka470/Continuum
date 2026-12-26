@@ -1,6 +1,6 @@
 # Provider OAuth connections
 
-Continuum currently supports account linking for Google, GitHub and Microsoft.
+Continuum currently supports account linking for Google and GitHub.
 
 ## Callback URL
 
@@ -16,8 +16,6 @@ Set these on the Continuum Core service. Keep client secrets server-side; never 
 - `GOOGLE_OAUTH_CLIENT_SECRET`
 - `GITHUB_OAUTH_CLIENT_ID`
 - `GITHUB_OAUTH_CLIENT_SECRET`
-- `MICROSOFT_OAUTH_CLIENT_ID`
-- `MICROSOFT_OAUTH_CLIENT_SECRET`
 - `APP_BASE_URL=https://continuum-ebuka-chukwukas-projects.vercel.app`
 - `API_PUBLIC_URL=https://continuum-core.onrender.com`
 
@@ -29,9 +27,8 @@ Ensure `CORS_ORIGIN` includes the exact production web origin. OAuth state is ca
 
 - Google: `openid email profile`
 - GitHub: `read:user user:email`
-- Microsoft: `openid profile email User.Read offline_access`
 
-These are identity/profile scopes only. The current release verifies the account and stores encrypted provider credentials. It does **not** import Gmail, Drive files, GitHub repositories, Microsoft files, messages or conversations. Content access must be implemented separately with narrow provider-specific permissions, a source-selection UI and explicit per-import approval.
+These are identity/profile scopes only. The current release verifies the account and stores encrypted provider credentials. It does **not** import Gmail, Drive files, GitHub repositories, messages or conversations. Content access must be implemented separately with narrow provider-specific permissions, a source-selection UI and explicit per-import approval.
 
 ## Security behavior
 

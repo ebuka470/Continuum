@@ -17,9 +17,7 @@ const schema = z.object({
   GOOGLE_OAUTH_CLIENT_ID: z.string().optional().default(''),
   GOOGLE_OAUTH_CLIENT_SECRET: z.string().optional().default(''),
   GITHUB_OAUTH_CLIENT_ID: z.string().optional().default(''),
-  GITHUB_OAUTH_CLIENT_SECRET: z.string().optional().default(''),
-  MICROSOFT_OAUTH_CLIENT_ID: z.string().optional().default(''),
-  MICROSOFT_OAUTH_CLIENT_SECRET: z.string().optional().default('')
+  GITHUB_OAUTH_CLIENT_SECRET: z.string().optional().default('')
 });
 
 const parsed = schema.safeParse(process.env);
