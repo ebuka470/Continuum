@@ -680,12 +680,18 @@ private fun MainWorkspaceScreen(
       },
       colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = MaterialTheme.colorScheme.background)
     )
-    AnimatedContent(targetState = state.destination, label = "main-destination", modifier = Modifier.weight(1f)) { destination ->
+    Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+      AnimatedContent(
+        targetState = state.destination,
+        label = "main-destination",
+        modifier = Modifier.fillMaxWidth().widthIn(max = 760.dp).fillMaxHeight()
+      ) { destination ->
       when (destination) {
         Destination.HOME -> HomeScreen(state, onState, onRefresh, onLoadCandidates, onGeneratePack, onCopyPack, onApproveCapture)
         Destination.MEMORY -> MemoryScreen(state, onState, onOpenNewItem)
         Destination.REVIEW -> ReviewScreen(state, onReview, onLoadCandidates, onResolveDrift)
         Destination.CONNECT -> ConnectionsScreen(state, onSignOut)
+      }
       }
     }
     if (state.status.isNotBlank()) StatusMessage(state.status, Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
@@ -709,14 +715,25 @@ private fun HomeScreen(
       Text("A clear view of what is known, what needs attention, and what comes next.", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
     item {
-      Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        MetricCard("DECISIONS", decisions.toString(), "Established & proposed", Modifier.weight(1f), Semantic.Confirmed)
-        MetricCard("CONSTRAINTS", constraints.toString(), "Non-negotiables", Modifier.weight(1f), Semantic.Constraint)
-      }
-      Spacer(Modifier.height(10.dp))
-      Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        MetricCard("OPEN QUESTIONS", questions.toString(), "Still unresolved", Modifier.weight(1f), Semantic.Neutral)
-        MetricCard("DRIFT ALERTS", alerts.toString(), "Needs inspection", Modifier.weight(1f), Semantic.Drift)
+      BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val compactWidth = maxWidth < 350.dp
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+          if (compactWidth) {
+            MetricCard("DECISIONS", decisions.toString(), "Established & proposed", Modifier.fillMaxWidth(), Semantic.Confirmed)
+            MetricCard("CONSTRAINTS", constraints.toString(), "Non-negotiables", Modifier.fillMaxWidth(), Semantic.Constraint)
+            MetricCard("OPEN QUESTIONS", questions.toString(), "Still unresolved", Modifier.fillMaxWidth(), Semantic.Neutral)
+            MetricCard("DRIFT ALERTS", alerts.toString(), "Needs inspection", Modifier.fillMaxWidth(), Semantic.Drift)
+          } else {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+              MetricCard("DECISIONS", decisions.toString(), "Established & proposed", Modifier.weight(1f), Semantic.Confirmed)
+              MetricCard("CONSTRAINTS", constraints.toString(), "Non-negotiables", Modifier.weight(1f), Semantic.Constraint)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+              MetricCard("OPEN QUESTIONS", questions.toString(), "Still unresolved", Modifier.weight(1f), Semantic.Neutral)
+              MetricCard("DRIFT ALERTS", alerts.toString(), "Needs inspection", Modifier.weight(1f), Semantic.Drift)
+            }
+          }
+        }
       }
     }
     item {
@@ -737,7 +754,10 @@ private fun HomeScreen(
         Eyebrow("CONTEXT PACK BUILDER")
         Text("Pick up where you left off.", style = MaterialTheme.typography.titleLarge)
         Text("Build a focused brief from the current workspace state.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+          modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+          horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
           listOf("ChatGPT" to "chatgpt", "Claude" to "claude", "Gemini" to "gemini", "Other" to "generic").forEach { (label, value) ->
             FilterChip(selected = state.targetPlatform == value, onClick = { onState(state.copy(targetPlatform = value)) }, label = { Text(label) })
           }
@@ -929,7 +949,7 @@ private fun ConnectionRow(title: String, state: String, detail: String, icon: an
 @Composable
 private fun MetricCard(label: String, value: String, detail: String, modifier: Modifier, semantic: Semantic) {
   Surface(modifier, shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surface, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
-    Column(Modifier.padding(14.dp).animateContentSize(spring())) {
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp).heightIn(min = 104.dp).animateContentSize(spring())) {
       Eyebrow(label)
       Text(value, style = MaterialTheme.typography.headlineMedium, color = when (semantic) {
         Semantic.Confirmed -> MaterialTheme.colorScheme.secondary
@@ -937,7 +957,7 @@ private fun MetricCard(label: String, value: String, detail: String, modifier: M
         Semantic.Drift -> MaterialTheme.colorScheme.error
         else -> MaterialTheme.colorScheme.onSurface
       })
-      Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
   }
 }
@@ -950,7 +970,7 @@ private fun EditorialCard(content: @Composable ColumnScope.() -> Unit) {
     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     tonalElevation = 0.dp,
     modifier = Modifier.fillMaxWidth()
-  ) { Column(Modifier.padding(17.dp), verticalArrangement = Arrangement.spacedBy(10.dp), content = content) }
+  ) { Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp), content = content) }
 }
 
 @Composable
