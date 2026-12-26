@@ -53,16 +53,16 @@ export async function githubAppRoutes(app:FastifyInstance) {
       const installationId=Number(query.installation_id);
       if(query.setup_action==='install') {
         const token=await import('../services/github-app.js').then(m=>m.createInstallationToken(installationId));
-        const response=await fetch('https://api.github.com/app/installations/'+installationId,{
+        const response=await fetch('https://api.github.com/installation/repositories?per_page=1',{
           headers:{Authorization:'Bearer '+token,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28','User-Agent':'Continuum'},
           signal:AbortSignal.timeout(10000)
         });
         if(!response.ok)throw new Error('Could not verify GitHub App installation.');
-        const info=await response.json() as {account?:{login?:string;type?:string};repository_selection?:string};
+        const info=await response.json() as {repositories?:Array<{owner?:{login?:string;type?:string}}>};
         const {error}=await client.from('github_app_installations').upsert({
           workspace_id:saved.workspaceId,user_id:saved.userId,installation_id:installationId,
-          account_login:info.account?.login||'GitHub account',account_type:info.account?.type||'User',
-          repository_selection:info.repository_selection||'selected',installed_at:new Date().toISOString()
+          account_login:info.repositories?.[0]?.owner?.login||'GitHub account',account_type:info.repositories?.[0]?.owner?.type||'User',
+          repository_selection:'selected',installed_at:new Date().toISOString()
         },{onConflict:'workspace_id,user_id'});
         if(error)throw new Error('Could not save GitHub App installation.');
       } else if(query.setup_action==='delete') {
