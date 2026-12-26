@@ -23,4 +23,5 @@ jobs:
           node -e "JSON.parse(require('node:fs').readFileSync('extension/manifest.json', 'utf8'))"
           node -e "JSON.parse(require('node:fs').readFileSync('web/vercel.json', 'utf8'))"
           node --check web/app.js
+          node --check web/flow-navigation.js
           node --check extension/popup.js
