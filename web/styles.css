@@ -614,3 +614,13 @@ button:active{transform:translateY(1px)}
 .flow-dialog-actions{display:flex;justify-content:flex-end;gap:9px;margin-top:23px}
 .flow-dialog-actions button{min-width:100px}
 @media(max-width:480px){.flow-dialog-panel{padding:21px}.flow-dialog-actions{flex-direction:column-reverse}.flow-dialog-actions button{width:100%}}
+
+/* Page introductions give each destination its own clear information hierarchy. */
+.flow-page-header{max-width:1480px;margin:0 auto 16px;padding:8px 0 19px;border-bottom:1px solid var(--line);display:flex;align-items:flex-end;justify-content:space-between;gap:20px}
+.flow-page-header>div:first-child{max-width:760px}
+.flow-page-header .eyebrow{margin:0 0 7px}
+.flow-page-header h2{font-family:var(--font-ui);font-size:clamp(25px,3vw,34px);font-weight:730;line-height:1.12;letter-spacing:-.055em;margin:0 0 8px;color:var(--ink)}
+.flow-page-header p:not(.eyebrow){margin:0;color:var(--ink-soft);font-size:13px;line-height:1.7;max-width:680px}
+.flow-page-note{display:flex;align-items:center;gap:9px;flex:0 0 auto;max-width:310px;padding:11px 13px;border:1px solid color-mix(in srgb,var(--accent) 15%,var(--line));border-radius:12px;background:var(--accent-soft);color:var(--ink-soft);font-size:10px;font-weight:650;line-height:1.5}
+.flow-page-note .flow-note-dot{width:7px;height:7px;flex:0 0 auto;border-radius:50%;background:var(--sage);box-shadow:0 0 0 4px color-mix(in srgb,var(--sage) 13%,transparent)}
+@media(max-width:760px){.flow-page-header{align-items:flex-start;flex-direction:column;gap:12px;margin-bottom:12px;padding:4px 0 14px}.flow-page-header h2{font-size:25px}.flow-page-note{max-width:none;width:100%}}
