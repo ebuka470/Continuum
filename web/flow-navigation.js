@@ -5,7 +5,7 @@
   const title = document.getElementById('page-title');
   const grid = document.querySelector('.section-grid');
   const decisionPanel = document.getElementById('decisions');
-  const contextPackPanel = document.querySelector('.section-grid > .panel:has(#pack-form)');
+  const contextPackPanel = document.getElementById('pack-form')?.closest('.panel');
 
   const pages = {
     overview: {
