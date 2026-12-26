@@ -964,9 +964,7 @@ private fun HomeScreen(
   val pending = state.candidates.size
   LazyColumn(contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
     item {
-      Eyebrow("PROJECT CONTINUITY  ·  STATE V${state.state.optJSONObject("workspace")?.optInt("state_version", 0) ?: 0}")
-      Text("Keep the thread.", style = MaterialTheme.typography.displaySmall)
-      Text("A clear view of what is known, what needs attention, and what comes next.", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      FlowPageHeader("PROJECT CONTINUITY  ·  STATE V${state.state.optJSONObject("workspace")?.optInt("state_version", 0) ?: 0}", "Keep the thread.", "A clear view of what is known, what needs attention, and what comes next.", "Workspace overview")
     }
     item {
       FlowCard {
@@ -1096,9 +1094,8 @@ private fun MemoryScreen(state: UiState, onState: (UiState) -> Unit, onOpenNewIt
     }
   }
   Column(Modifier.fillMaxSize()) {
-    Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
-      Eyebrow("PROJECT MEMORY")
-      Text("What your project knows.", style = MaterialTheme.typography.headlineMedium)
+    Column(Modifier.padding(horizontal = 20.dp, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+      FlowPageHeader("PROJECT MEMORY", "What your project knows.", "Decisions, constraints, rejected paths and unanswered questions.", "A structured record, always under your control.")
       ScrollableTabRow(selectedTabIndex = state.memoryTab, edgePadding = 0.dp, containerColor = Color.Transparent) {
         tabs.forEachIndexed { index, label -> Tab(selected = state.memoryTab == index, onClick = { onState(state.copy(memoryTab = index)) }, text = { Text(label) }) }
       }
@@ -1179,9 +1176,7 @@ private fun ReviewScreen(state: UiState, onReview: (RecordItem) -> Unit, onReloa
     verticalArrangement = Arrangement.spacedBy(12.dp)
   ) {
     item {
-      Eyebrow("HUMAN-IN-THE-LOOP")
-      Text("Your review queue.", style = MaterialTheme.typography.headlineMedium)
-      Text("Suggestions and possible conflicts stay separate until you decide what belongs in project memory.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      FlowPageHeader("HUMAN-IN-THE-LOOP", "Your review queue.", "Suggestions and possible conflicts stay separate until you decide what belongs in project memory.", "Nothing is confirmed by an AI suggestion alone.")
       SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
         SegmentedButton(selected = selectedQueue == 0, onClick = { selectedQueue = 0 }, shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2)) { Text("Proposed (${state.candidates.size})") }
         SegmentedButton(selected = selectedQueue == 1, onClick = { selectedQueue = 1 }, shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2)) { Text("Drift Alerts (${alerts.length()})") }
@@ -1292,14 +1287,31 @@ private fun MetricCard(label: String, value: String, detail: String, modifier: M
 }
 
 @Composable
+private fun FlowPageHeader(kicker: String, title: String, description: String, footnote: String) {
+  Column(Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+    Eyebrow(kicker)
+    Text(title, style = MaterialTheme.typography.displaySmall, color = MaterialTheme.colorScheme.onBackground)
+    Text(description, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Surface(color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = .55f), shape = RoundedCornerShape(10.dp)) {
+      Row(Modifier.padding(horizontal = 11.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(6.dp).clip(CircleShape).background(MaterialTheme.colorScheme.secondary))
+        Spacer(Modifier.width(8.dp))
+        Text(footnote, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      }
+    }
+  }
+}
+
+@Composable
 private fun FlowCard(content: @Composable ColumnScope.() -> Unit) {
   Surface(
-    shape = RoundedCornerShape(FlowDimensions.radiusLarge),
+    shape = RoundedCornerShape(22.dp),
     color = MaterialTheme.colorScheme.surface,
     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    shadowElevation = 1.dp,
     tonalElevation = 0.dp,
     modifier = Modifier.fillMaxWidth()
-  ) { Column(Modifier.padding(FlowDimensions.cardPadding), verticalArrangement = Arrangement.spacedBy(FlowDimensions.cardGap), content = content) }
+  ) { Column(Modifier.padding(18.dp).animateContentSize(spring()), verticalArrangement = Arrangement.spacedBy(14.dp), content = content) }
 }
 
 @Composable
