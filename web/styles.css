@@ -677,3 +677,13 @@ button:active{transform:translateY(1px)}
 .record-detail-field{display:grid;gap:3px;padding-top:8px;border-top:1px solid var(--line)}
 .record-detail-field strong{font-size:11px;color:var(--ink)}
 .record-detail-field p{overflow-wrap:anywhere}
+
+.memory-feed-list{display:grid;gap:9px}
+.memory-feed-item{display:grid;grid-template-columns:minmax(0,1fr) auto auto auto;align-items:center;gap:14px;padding:13px 14px;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
+.memory-feed-copy{min-width:0;display:grid;gap:4px}
+.memory-feed-copy h3{font-size:13px;line-height:1.4;margin:0;color:var(--ink)}
+.memory-feed-copy p{font-size:11px;line-height:1.55;color:var(--muted);margin:0;overflow-wrap:anywhere}
+.memory-feed-kind{font-size:9px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--accent)}
+.memory-feed-time{font-size:10px;color:var(--muted);white-space:nowrap}
+.memory-feed-open{white-space:nowrap}
+@media(max-width:760px){.memory-feed-item{grid-template-columns:minmax(0,1fr) auto;gap:8px}.memory-feed-time{grid-column:1}.memory-feed-item>.pill{grid-column:2;grid-row:1}.memory-feed-open{grid-column:2;grid-row:2}}
