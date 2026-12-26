@@ -136,6 +136,7 @@ async function refreshWorkspace() {
   $("stat-questions").textContent = (result.open_questions || []).filter(x => x.status === "open").length;
   $("stat-drift").textContent = (result.drift_alerts || []).length;
   renderDecisions(decisions);
+  renderAttention(decisions, result.open_questions || [], result.drift_alerts || []);
   renderRecords("constraint-list", result.constraints, x => x.title, x => x.description);
   renderRecords("rejected-list", result.rejected_options, x => x.title, x => (x.reason || x.description));
   renderQuestions(result.open_questions || []);
@@ -143,6 +144,40 @@ async function refreshWorkspace() {
   renderDrift(result.drift_alerts || []);
   await Promise.all([loadCandidates(), loadHistory(), loadDevices()]);
 }
+function renderAttention(decisions, questions, drift) {
+  const target = $("attention-list");
+  const count = $("attention-count");
+  const items = [
+    ...decisions.filter(item => item.status === "proposed").map(item => ({title:item.title,detail:"Decision proposal · awaiting your review",href:"#decisions",action:"Review decisions",tone:"proposal"})),
+    ...drift.map(item => ({title:item.category + " conflict",detail:item.description || "A possible conflict needs your judgement.",href:"#drift-list",action:"Review conflict",tone:"conflict"})),
+    ...questions.filter(item => item.status === "open").map(item => ({title:item.question,detail:"Open project question",href:"#project-state",action:"Review questions",tone:"question"}))
+  ];
+  count.textContent = items.length + (items.length === 1 ? " item" : " items");
+  target.replaceChildren();
+  if (!items.length) {
+    const calm = node("div","attention-clear");
+    calm.append(node("span","attention-check","✓"),node("p","","Nothing is waiting on you. Your project state is up to date."));
+    target.append(calm);
+    return;
+  }
+  for (const item of items.slice(0,5)) {
+    const row = node("article","attention-item " + item.tone);
+    const copy = node("div","attention-copy");
+    copy.append(node("h3","",item.title),node("p","",item.detail));
+    const link = node("a","attention-link",item.action);
+    link.href = item.href;
+    link.addEventListener("click",() => {
+      document.querySelectorAll(".sidebar nav a").forEach(a => {
+        const active = a.getAttribute("href") === item.href;
+        a.classList.toggle("active",active);
+        if(active)a.setAttribute("aria-current","location");else a.removeAttribute("aria-current");
+      });
+    });
+    row.append(copy,link);target.append(row);
+  }
+  if(items.length>5)target.append(node("p","attention-more",(items.length-5)+" more items are listed in their sections below."));
+}
+
 function renderRecords(id, items, title, description) {
   const target = $(id); target.replaceChildren();
   if (!items?.length) return empty(target, "Nothing recorded here yet.");
@@ -343,6 +378,10 @@ $("refresh-devices").addEventListener("click",async()=>{try{await loadDevices();
 if ("serviceWorker" in navigator && location.protocol === "https:") {
   window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js").catch(() => {}));
 }
+
+document.querySelectorAll(".sidebar nav a").forEach(link => link.addEventListener("click", () => {
+  document.querySelectorAll(".sidebar nav a").forEach(item => { item.classList.toggle("active",item===link); if(item===link)item.setAttribute("aria-current","location");else item.removeAttribute("aria-current"); });
+}));
 
 $("theme-toggle").addEventListener("click", () => {
   const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
