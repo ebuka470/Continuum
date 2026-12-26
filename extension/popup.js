@@ -7,7 +7,7 @@ const status = (message, error = false) => {
   $("status").textContent = message;
   $("status").classList.toggle("error", error);
 };
-function confirmFlow(message, title = "Review before sending") {
+function confirmFlow(message, title = "Review before sending", actionLabel = "Approve and save") {
   return new Promise(resolve => {
     const dialog = document.createElement("dialog");
     dialog.className = "flow-dialog";
@@ -23,7 +23,7 @@ function confirmFlow(message, title = "Review before sending") {
     cancel.className = "secondary";
     cancel.textContent = "Go back";
     const approve = document.createElement("button");
-    approve.textContent = "Approve and save";
+    approve.textContent = actionLabel;
     actions.append(cancel, approve);
     panel.append(heading, copy, actions);
     dialog.append(panel);
@@ -173,6 +173,7 @@ async function loadCandidates() {
     dismiss.type = "button";
     dismiss.textContent = "Dismiss";
     dismiss.addEventListener("click", async () => {
+      if (!await confirmFlow("This removes the suggestion from your pending review queue. It will not be added to project memory.", "Dismiss this suggestion", "Dismiss suggestion")) return;
       dismiss.disabled = true;
       try {
         await api(`/api/candidates/${encodeURIComponent(candidate.id)}/dismiss`, {method:"POST",body:"{}"});
