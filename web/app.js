@@ -770,10 +770,6 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
   window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js").catch(() => {}));
 }
 
-document.querySelectorAll(".sidebar nav a").forEach(link => link.addEventListener("click", () => {
-  document.querySelectorAll(".sidebar nav a").forEach(item => { item.classList.toggle("active",item===link); if(item===link)item.setAttribute("aria-current","location");else item.removeAttribute("aria-current"); });
-}));
-
 $("theme-toggle").addEventListener("click", () => {
   const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
   try { localStorage.setItem("continuum_theme", next); } catch {}
