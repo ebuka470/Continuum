@@ -13,7 +13,8 @@ The first Android companion milestone is a native Kotlin app using platform view
 - Encrypted local queue for captures explicitly approved by the user.
 - WorkManager background sync with network constraints and retry/backoff.
 - Refresh token protected at rest using an Android Keystore AES-GCM key.
-- Native Android styling with warm editorial surfaces and touch-sized controls.
+- Native Android styling with warm editorial surfaces, touch-sized controls, and bottom navigation for Home, Capture, and Handoff.
+- Encrypted session restoration across app restarts.
 
 ## Privacy
 - No accessibility service, background screen reading, keyboard monitoring, notification scraping, or automatic conversation scraping.
@@ -22,7 +23,7 @@ The first Android companion milestone is a native Kotlin app using platform view
 - Shared text is only prefilled for review. It is uploaded only after the user taps Save and confirms.
 - The refresh token is encrypted at rest with an AES-GCM key held by Android Keystore so approved queued captures can sync after the app closes. Access tokens are short-lived and refreshed by the worker. Signing out cancels pending work and clears the encrypted local queue and session.
 - The extension/API use only the Supabase publishable key. Never use a service-role key in a client app.
-- The server stores a content hash and extracted structured candidates, not raw captured text.
+- Raw capture text is sent to the configured extraction provider (Gemini when configured) to identify decision candidates. Continuum stores a content hash and extracted structured candidates, not the raw captured text. Avoid submitting passwords, authentication codes, or other secrets; no system-wide sensitive-field detector is assumed.
 
 ## Build
 Open the `android/` directory in Android Studio with JDK 17 and Android SDK 35 installed. Gradle sync, then build the app module.
