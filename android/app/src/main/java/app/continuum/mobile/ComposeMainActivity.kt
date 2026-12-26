@@ -319,8 +319,9 @@ class ComposeMainActivity : ComponentActivity() {
       deviceArray.optJSONObject(i)?.let { obj ->
         val platform = obj.optString("platform")
         val deviceName = obj.optString("device_name", "Device")
-        val label = if (obj.optString("device_id") == deviceId) "$deviceName (This device)" else deviceName
-        RecordItem(obj.optString("id", i.toString()), label,
+        val stableDeviceId = obj.optString("device_id").ifBlank { obj.optString("id", i.toString()) }
+        val label = if (stableDeviceId == deviceId) "$deviceName (This device)" else deviceName
+        RecordItem(stableDeviceId, label,
           "$platform · Active ${humanTime(obj.optString("last_seen_at"))}", "REGISTERED")
       }
     }
@@ -953,6 +954,7 @@ private fun MemoryScreen(state: UiState, onState: (UiState) -> Unit, onOpenNewIt
 private fun ReviewScreen(state: UiState, onReview: (RecordItem) -> Unit, onReload: () -> Unit, onResolveDrift: (String, String) -> Unit) {
   val alerts = state.state.optJSONArray("drift_alerts") ?: JSONArray()
   var compareAlert by remember { mutableStateOf<JSONObject?>(null) }
+  var selectedQueue by remember { mutableStateOf(0) }
   if (compareAlert != null) {
     val alert = compareAlert!!
     val decision = (0 until (state.state.optJSONArray("decisions")?.length() ?: 0))
@@ -985,8 +987,12 @@ private fun ReviewScreen(state: UiState, onReview: (RecordItem) -> Unit, onReloa
       Eyebrow("HUMAN-IN-THE-LOOP")
       Text("Your review queue.", style = MaterialTheme.typography.headlineMedium)
       Text("Suggestions and possible conflicts stay separate until you decide what belongs in project memory.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+        SegmentedButton(selected = selectedQueue == 0, onClick = { selectedQueue = 0 }, shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2)) { Text("Proposed (${state.candidates.size})") }
+        SegmentedButton(selected = selectedQueue == 1, onClick = { selectedQueue = 1 }, shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2)) { Text("Drift Alerts (${alerts.length()})") }
+      }
     }
-    if (alerts.length() > 0) {
+    if (selectedQueue == 1 && alerts.length() > 0) {
       item {
         Eyebrow("POSSIBLE CONFLICTS · ${alerts.length()}")
       }
@@ -1004,23 +1010,23 @@ private fun ReviewScreen(state: UiState, onReview: (RecordItem) -> Unit, onReloa
         }
       }
     }
-    item {
+    if (selectedQueue == 0) item {
       Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-          Eyebrow("SUGGESTIONS · ${state.candidates.size}")
+          Eyebrow("PROPOSED DECISIONS · ${state.candidates.size}")
           Text("Proposed memory", style = MaterialTheme.typography.titleLarge)
         }
-
       }
     }
-    if (state.candidates.isEmpty()) {
+    if (selectedQueue == 0 && state.candidates.isEmpty()) {
       item {
-        EditorialCard {
-          Text("You’re all caught up.", style = MaterialTheme.typography.titleMedium)
-          Text("Suggestions stay separate until you approve them.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Column(Modifier.fillMaxWidth().padding(vertical = 56.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+          Icon(Icons.Outlined.CheckCircle, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(34.dp))
+          Text(if (selectedQueue == 0) "You’re all caught up." else "No active conflicts.", style = MaterialTheme.typography.titleMedium)
+          Text(if (selectedQueue == 0) "Suggestions stay separate until you approve them." else "Potential conflicts will appear here for your review.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
       }
-    } else {
+    } else if (selectedQueue == 0) {
       items(state.candidates) { candidate ->
         EditorialCard {
           StatusPill("PENDING REVIEW", Semantic.Pending)
@@ -1033,7 +1039,7 @@ private fun ReviewScreen(state: UiState, onReview: (RecordItem) -> Unit, onReloa
         }
       }
     }
-    if (alerts.length() == 0 && state.candidates.isEmpty()) {
+    if ((selectedQueue == 0 && state.candidates.isEmpty()) || (selectedQueue == 1 && alerts.length() == 0)) {
       item {
         Text("No active conflicts are currently shown.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
       }
@@ -1045,16 +1051,6 @@ private fun ReviewScreen(state: UiState, onReview: (RecordItem) -> Unit, onReloa
 private fun ConnectionsScreen(state: UiState, onSignOut: () -> Unit) {
   LazyColumn(contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
     item { Eyebrow("DEVICES & SOURCES"); Text("Connected with intention.", style = MaterialTheme.typography.headlineMedium) }
-    item {
-      EditorialCard {
-        Eyebrow("YOUR DEVICES")
-        if (state.devices.isEmpty()) Text("No registered devices found.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        state.devices.forEach { device ->
-          Text(device.title, style = MaterialTheme.typography.titleMedium)
-          Text(device.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-      }
-    }
     item {
       EditorialCard {
         Eyebrow("AI PLATFORMS")
@@ -1069,6 +1065,20 @@ private fun ConnectionsScreen(state: UiState, onSignOut: () -> Unit) {
           }
         }
         Text("Handoff destinations only. No AI account is connected.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      }
+    }
+    item {
+      EditorialCard {
+        Eyebrow("YOUR DEVICES")
+        if (state.devices.isEmpty()) Text("No registered devices found.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        state.devices.forEach { device ->
+          Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Outlined.Devices, null, tint = MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.width(12.dp))
+            Column { Text(device.title, style = MaterialTheme.typography.titleMedium); Text(device.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+          }
+          HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        }
       }
     }
     item { ConnectionRow("Android Share", "AVAILABLE", "Share selected text to Continuum. Review it before approving.", Icons.AutoMirrored.Outlined.Send) }
