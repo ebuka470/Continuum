@@ -211,13 +211,31 @@ async function signUp(email,password) {
   return false;
 }
 function setAuthMode(mode){authMode=mode;const signup=mode==="signup";$("password").minLength=signup?8:1;$("forgot-password").hidden=signup;$("auth-title").textContent=signup?"Create your account":"Welcome back";$("auth-subtitle").textContent=signup?"Start with your email and a password.":"Sign in to continue to your workspace.";$("auth-submit").textContent=signup?"Create account":"Sign in";$("password").autocomplete=signup?"new-password":"current-password";$("signin-tab").classList.toggle("active",!signup);$("signup-tab").classList.toggle("active",signup);$("signin-tab").setAttribute("aria-selected",String(!signup));$("signup-tab").setAttribute("aria-selected",String(signup));$("auth-footnote").replaceChildren(document.createTextNode(signup?"Already have an account? ":"New to Continuum? "));const link=node("button","inline-link",signup?"Sign in":"Create an account");link.type="button";link.addEventListener("click",()=>setAuthMode(signup?"signin":"signup"));$("auth-footnote").append(link);$("login-error").textContent="";}
+function sessionProfile() {
+  try {
+    const payload = token ? JSON.parse(atob(token.split(".")[1].replace(/-/g,"+").replace(/_/g,"/"))) : {};
+    const email = payload.email || "";
+    const name = payload.user_metadata?.full_name || payload.user_metadata?.name || payload.name || "";
+    const initials = name.trim().split(/\\s+/).filter(Boolean).map(part=>part[0]).slice(0,2).join("").toUpperCase() || email.split("@")[0].slice(0,2).toUpperCase() || "U";
+    return {email,name,initials};
+  } catch { return {email:"",name:"",initials:"U"}; }
+}
+function syncProfileMenu() {
+  const profile=sessionProfile();
+  $("profile-initials").textContent=profile.initials;
+  $("profile-name").textContent=profile.name || "Your account";
+  $("profile-email").textContent=profile.email;
+  $("profile-theme-label").textContent=document.documentElement.dataset.theme==="dark"?"Dark":"Light";
+}
 function signedIn(show) {
   $("login-view").hidden = show;
   $("app-view").hidden = !show;
   $("sign-out").hidden = !show;
+  $("profile-menu-wrap").hidden = !show;
   $("connection-state").textContent = show ? "Connected securely" : "Not connected";
+  if(show)syncProfileMenu();
 }
-async function loadWorkspaces(){const result=await api("/api/workspaces");const select=$("workspace-select");select.replaceChildren();for(const workspace of result.workspaces||[]){const option=node("option","",workspace.name);option.value=workspace.id;select.append(option);}select.disabled=!select.options.length;const sections=document.querySelectorAll("#app-view > .section-grid, #app-view > .section-panel");if(!select.options.length){workspaceId=null;$("page-title").textContent="Create your first workspace";$("onboarding-view").hidden=false;$("overview").hidden=true;sections.forEach(el=>el.hidden=true);return;}$("onboarding-view").hidden=true;$("overview").hidden=false;sections.forEach(el=>el.hidden=false);workspaceId=select.value;await refreshWorkspace();if(window.continuumNavigate)window.continuumNavigate(location.hash.slice(1)||"overview");}
+async function loadWorkspaces(){const result=await api("/api/workspaces");const select=$("workspace-select");select.replaceChildren();for(const workspace of result.workspaces||[]){const option=node("option","",workspace.name);option.value=workspace.id;select.append(option);}select.disabled=!select.options.length;const profileSelect=$("profile-workspace-select");profileSelect.replaceChildren();for(const workspace of result.workspaces||[]){const option=node("option","",workspace.name);option.value=workspace.id;profileSelect.append(option);}profileSelect.disabled=!profileSelect.options.length;const sections=document.querySelectorAll("#app-view > .section-grid, #app-view > .section-panel");if(!select.options.length){workspaceId=null;$("page-title").textContent="Create your first workspace";$("onboarding-view").hidden=false;$("overview").hidden=true;sections.forEach(el=>el.hidden=true);return;}$("onboarding-view").hidden=true;$("overview").hidden=false;sections.forEach(el=>el.hidden=false);workspaceId=select.value;await refreshWorkspace();if(window.continuumNavigate)window.continuumNavigate(location.hash.slice(1)||"overview");}
 async function refreshWorkspace() {
   if (!workspaceId) return;
   const result = await api("/api/workspaces/" + encodeURIComponent(workspaceId) + "/state");
@@ -717,6 +735,63 @@ let authMode="signin";$("signin-tab").addEventListener("click",()=>setAuthMode("
 $("forgot-password").addEventListener("click",async()=>{const email=$("email").value.trim();if(!email||!email.includes("@")){notify("Enter your account email address first.",true);$("email").focus();return;}const button=$("forgot-password");button.disabled=true;try{await api("/api/auth/recover",{method:"POST",body:JSON.stringify({email})});notify("If an account matches that address, a recovery email has been sent.");}catch(error){notify(error.message,true);}finally{button.disabled=false;}});
 $("login-form").addEventListener("submit",async e=>{e.preventDefault();$("login-error").className="error";$("login-error").textContent="";const submit=$("auth-submit");submit.disabled=true;try{if(authMode==="signup"){const active=await signUp($("email").value.trim(),$("password").value);if(!active){$("login-error").className="auth-message";$("login-error").textContent="Account created. Check your email for a confirmation link, then return here to sign in.";return;}}else{await signIn($("email").value.trim(),$("password").value);}signedIn(true);try{await registerDevice();}catch(deviceError){notify("Device status could not be updated: "+deviceError.message,true);}await loadWorkspaces();}catch(error){clearSessionState();$("login-error").textContent=error instanceof TypeError?"Could not reach the sign-in service. Check your connection or try another browser/network.":error.message;signedIn(false);}finally{submit.disabled=false;}});
 $("first-workspace-form").addEventListener("submit",async e=>{e.preventDefault();const submit=e.submitter;submit.disabled=true;try{await api("/api/workspaces",{method:"POST",body:JSON.stringify({name:$("first-workspace-name").value.trim(),goal:$("first-workspace-goal").value.trim()})});notify("Workspace created. Your project is ready.");await loadWorkspaces();}catch(error){notify(error.message,true);}finally{submit.disabled=false;}});
+function openProfileDialog(kind) {
+  const profile=sessionProfile();
+  const dialog=node("dialog","profile-dialog");
+  const panel=node("div","profile-dialog-panel");
+  const kicker=node("p","eyebrow",kind==="account"?"ACCOUNT":"PREFERENCES");
+  const heading=node("h2","",kind==="account"?"Your account":"Settings");
+  panel.append(kicker,heading);
+  if(kind==="account"){
+    panel.append(node("p","",profile.name || "Continuum account"));
+    panel.append(node("p","",profile.email || "Account email is unavailable."));
+    panel.append(node("p","","Your sign-in is managed securely by your connected account."));
+  }else{
+    panel.append(node("p","", "Appearance"));
+    const theme=node("button","secondary",document.documentElement.dataset.theme==="dark"?"Switch to light theme":"Switch to dark theme");
+    theme.type="button";
+    theme.addEventListener("click",()=>{
+      const next=document.documentElement.dataset.theme==="dark"?"light":"dark";
+      try{localStorage.setItem("continuum_theme",next);}catch{}
+      applyTheme(next);syncProfileMenu();
+      theme.textContent=next==="dark"?"Switch to light theme":"Switch to dark theme";
+    });
+    panel.append(theme);
+    panel.append(node("p","", "Privacy & capture"));
+    panel.append(node("p","", "Continuum only processes content you explicitly share or approve. It does not monitor other apps or silently collect conversations."));
+  }
+  const actions=node("div","profile-dialog-actions");
+  const close=node("button","primary","Done");close.type="button";
+  close.addEventListener("click",()=>dialog.close());
+  actions.append(close);panel.append(actions);dialog.append(panel);
+  document.body.append(dialog);dialog.addEventListener("close",()=>dialog.remove(),{once:true});
+  dialog.showModal();close.focus();
+}
+$("profile-menu-button").addEventListener("click",()=>{
+  const menu=$("profile-menu"),open=menu.hidden;
+  menu.hidden=!open;$("profile-menu-button").setAttribute("aria-expanded",String(open));
+});
+$("profile-account").addEventListener("click",()=>{$("profile-menu").hidden=true;$("profile-menu-button").setAttribute("aria-expanded","false");openProfileDialog("account");});
+$("profile-settings").addEventListener("click",()=>{$("profile-menu").hidden=true;$("profile-menu-button").setAttribute("aria-expanded","false");openProfileDialog("settings");});
+$("profile-appearance").addEventListener("click",()=>{
+  const next=document.documentElement.dataset.theme==="dark"?"light":"dark";
+  try{localStorage.setItem("continuum_theme",next);}catch{}
+  applyTheme(next);syncProfileMenu();
+});
+$("profile-sign-out").addEventListener("click",()=>{$("profile-menu").hidden=true;$("sign-out").click();});
+$("profile-workspace-select").addEventListener("change",async e=>{
+  workspaceId=e.target.value;$("workspace-select").value=workspaceId;
+  $("profile-menu").hidden=true;$("profile-menu-button").setAttribute("aria-expanded","false");
+  try{await refreshWorkspace();if(window.continuumNavigate)window.continuumNavigate(location.hash.slice(1)||"overview");}
+  catch(error){notify(error.message,true);}
+});
+document.addEventListener("click",event=>{
+  const wrap=$("profile-menu-wrap");
+  if(wrap&&!wrap.contains(event.target)){$("profile-menu").hidden=true;$("profile-menu-button").setAttribute("aria-expanded","false");}
+});
+document.addEventListener("keydown",event=>{
+  if(event.key==="Escape"){$("profile-menu").hidden=true;$("profile-menu-button").setAttribute("aria-expanded","false");}
+});
 $("sign-out").addEventListener("click",async()=>{try{if(!token&&refreshToken)await refreshSession();if(token)await fetch(SUPABASE_URL+"/auth/v1/logout",{method:"POST",headers:{"Content-Type":"application/json",apikey:SUPABASE_KEY,Authorization:"Bearer "+token},signal:AbortSignal.timeout(5000)});}catch{}clearSessionState();workspaceId=null;signedIn(false);$("password").value="";$("page-title").textContent="Welcome to Continuum";notify("Signed out.");});
 $("workspace-select").addEventListener("change",async e=>{workspaceId=e.target.value;try{await refreshWorkspace();}catch(err){notify(err.message,true);}});
 $("new-decision-toggle").addEventListener("click",()=>$("decision-form").hidden=!$("decision-form").hidden);
@@ -775,10 +850,10 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
   window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js").catch(() => {}));
 }
 
-$("theme-toggle").addEventListener("click", () => {
+$("theme-toggle")?.addEventListener("click", () => {
   const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
   try { localStorage.setItem("continuum_theme", next); } catch {}
-  applyTheme(next);
+  applyTheme(next);syncProfileMenu();
 });
 
 async function restoreSession(){if(!refreshToken)return;try{await refreshSession();signedIn(true);try{await registerDevice();}catch{}await loadWorkspaces();}catch(error){signedIn(false);notify(error.message || "Could not restore your session. Check your connection and try again.",true);}}
