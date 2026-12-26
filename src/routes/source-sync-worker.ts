@@ -3,6 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import { createClient } from '@supabase/supabase-js';
 import { config } from '../config.js';
 import { extractDecisionCandidates } from '../services/extraction.js';
+import { sealProviderToken } from '../services/provider-crypto.js';
 
 const tokenKey = () => createHash('sha256').update(config.IDEMPOTENCY_SECRET + ':provider-token:v1').digest();
 function unseal(value: string): string {
@@ -43,7 +44,7 @@ async function accessToken(db: any, connection: any, provider: 'google' | 'githu
     token = payload.access_token;
     const seconds = Number(payload.expires_in);
     await db.from('provider_connections').update({
-      access_token_encrypted: (await import('../services/provider-crypto.js')).sealProviderToken(token),
+      access_token_encrypted: sealProviderToken(token),
       token_expires_at: Number.isFinite(seconds) && seconds > 0 ? new Date(Date.now() + seconds * 1000).toISOString() : null
     }).eq('id', connection.id);
   }
