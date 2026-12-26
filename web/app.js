@@ -28,6 +28,33 @@ function node(tag, className, text) {
   return el;
 }
 function empty(target, message) { target.replaceChildren(node("p", "empty", message)); }
+function recordTimestamp(item) {
+  for (const key of ["updated_at","created_at","changed_at","resolved_at","last_seen_at","timestamp"]) {
+    const value=item?.[key]; if(value && Number.isFinite(Date.parse(value))) return Date.parse(value);
+  }
+  return 0;
+}
+function sortRecent(items) { return [...(items || [])].sort((a,b)=>recordTimestamp(b)-recordTimestamp(a)); }
+function openRecordDetails(item, category) {
+  const dialog=node("dialog","profile-dialog record-detail-dialog");
+  const panel=node("div","profile-dialog-panel");
+  panel.append(node("p","eyebrow",category.toUpperCase()),node("h2","",item.title || item.question || item.name || "Memory record"));
+  const fields=[
+    ["Status",item.status],["Description",item.description],["Reason",item.reason],
+    ["Constraint type",item.is_hard===true?"Hard constraint":item.is_hard===false?"Soft constraint":""],
+    ["Category",item.category],["Context",item.context],["Source",item.source_platform],
+    ["Created",item.created_at],["Last updated",item.updated_at],["Version",item.version]
+  ];
+  for(const [label,value] of fields) if(value!==undefined && value!==null && String(value).trim()!=="") {
+    const section=node("section","record-detail-field");
+    section.append(node("strong","",label),node("p","",["Created","Last updated"].includes(label) && Number.isFinite(Date.parse(value))?new Date(value).toLocaleString():String(value)));
+    panel.append(section);
+  }
+  const close=node("button","primary","Done");close.type="button";
+  const actions=node("div","profile-dialog-actions");actions.append(close);panel.append(actions);dialog.append(panel);
+  document.body.append(dialog);dialog.addEventListener("close",()=>dialog.remove(),{once:true});
+  close.addEventListener("click",()=>dialog.close());dialog.showModal();close.focus();
+}
 
 function confirmFlow(message, title = "Confirm this change", actionLabel = "Continue") {
   return new Promise(resolve => {
@@ -211,13 +238,32 @@ async function signUp(email,password) {
   return false;
 }
 function setAuthMode(mode){authMode=mode;const signup=mode==="signup";$("password").minLength=signup?8:1;$("forgot-password").hidden=signup;$("auth-title").textContent=signup?"Create your account":"Welcome back";$("auth-subtitle").textContent=signup?"Start with your email and a password.":"Sign in to continue to your workspace.";$("auth-submit").textContent=signup?"Create account":"Sign in";$("password").autocomplete=signup?"new-password":"current-password";$("signin-tab").classList.toggle("active",!signup);$("signup-tab").classList.toggle("active",signup);$("signin-tab").setAttribute("aria-selected",String(!signup));$("signup-tab").setAttribute("aria-selected",String(signup));$("auth-footnote").replaceChildren(document.createTextNode(signup?"Already have an account? ":"New to Continuum? "));const link=node("button","inline-link",signup?"Sign in":"Create an account");link.type="button";link.addEventListener("click",()=>setAuthMode(signup?"signin":"signup"));$("auth-footnote").append(link);$("login-error").textContent="";}
+function sessionProfile() {
+  try {
+    const payload = token ? JSON.parse(atob(token.split(".")[1].replace(/-/g,"+").replace(/_/g,"/"))) : {};
+    const email = payload.email || "";
+    const name = payload.user_metadata?.full_name || payload.user_metadata?.name || payload.name || "";
+    const initials = name.trim().split(/\s+/).filter(Boolean).map(part=>part[0]).slice(0,2).join("").toUpperCase() || email.split("@")[0].slice(0,2).toUpperCase() || "U";
+    return {email,name,initials};
+  } catch { return {email:"",name:"",initials:"U"}; }
+}
+function syncProfileMenu() {
+  const profile=sessionProfile();
+  $("profile-initials").textContent=profile.initials;
+  $("profile-name").textContent=profile.name || "Your account";
+  $("profile-email").textContent=profile.email;
+  $("profile-theme-label").textContent=document.documentElement.dataset.theme==="dark"?"Dark":"Light";
+}
 function signedIn(show) {
+  $("session-restore-view").hidden = true;
   $("login-view").hidden = show;
   $("app-view").hidden = !show;
   $("sign-out").hidden = !show;
+  $("profile-menu-wrap").hidden = !show;
   $("connection-state").textContent = show ? "Connected securely" : "Not connected";
+  if(show)syncProfileMenu();
 }
-async function loadWorkspaces(){const result=await api("/api/workspaces");const select=$("workspace-select");select.replaceChildren();for(const workspace of result.workspaces||[]){const option=node("option","",workspace.name);option.value=workspace.id;select.append(option);}select.disabled=!select.options.length;const sections=document.querySelectorAll("#app-view > .section-grid, #app-view > .section-panel");if(!select.options.length){workspaceId=null;$("page-title").textContent="Create your first workspace";$("onboarding-view").hidden=false;$("overview").hidden=true;sections.forEach(el=>el.hidden=true);return;}$("onboarding-view").hidden=true;$("overview").hidden=false;sections.forEach(el=>el.hidden=false);workspaceId=select.value;await refreshWorkspace();if(window.continuumNavigate)window.continuumNavigate(location.hash.slice(1)||"overview");}
+async function loadWorkspaces(){const result=await api("/api/workspaces");const select=$("workspace-select");select.replaceChildren();for(const workspace of result.workspaces||[]){const option=node("option","",workspace.name);option.value=workspace.id;select.append(option);}select.disabled=!select.options.length;const profileSelect=$("profile-workspace-select");profileSelect.replaceChildren();for(const workspace of result.workspaces||[]){const option=node("option","",workspace.name);option.value=workspace.id;profileSelect.append(option);}profileSelect.disabled=!profileSelect.options.length;const sections=document.querySelectorAll("#app-view > .section-grid, #app-view > .section-panel");if(!select.options.length){workspaceId=null;$("page-title").textContent="Create your first workspace";$("onboarding-view").hidden=false;$("overview").hidden=true;sections.forEach(el=>el.hidden=true);return;}$("onboarding-view").hidden=true;$("overview").hidden=false;sections.forEach(el=>el.hidden=false);workspaceId=select.value;profileSelect.value=workspaceId;await refreshWorkspace();if(window.continuumNavigate)window.continuumNavigate(location.hash.slice(1)||"overview");}
 async function refreshWorkspace() {
   if (!workspaceId) return;
   const result = await api("/api/workspaces/" + encodeURIComponent(workspaceId) + "/state");
@@ -232,6 +278,7 @@ async function refreshWorkspace() {
   $("stat-questions").textContent = (result.open_questions || []).filter(x => x.status === "open").length;
   $("stat-drift").textContent = (result.drift_alerts || []).length;
   renderDecisions(decisions);
+  renderMemoryFeed(result);
   renderWorkspaceMap(w, result);
   renderAttention(decisions, result.open_questions || [], result.drift_alerts || []);
   renderRecords("constraint-list", result.constraints, x => x.title, x => x.description);
@@ -239,8 +286,9 @@ async function refreshWorkspace() {
   renderQuestions(result.open_questions || []);
   renderImplementation(result.implementation_state || []);
   renderDrift(result.drift_alerts || []);
-  await Promise.all([loadCandidates(), loadHistory(), loadDevices(), loadConnections(), loadContextPacks()]);
-  renderDrift(result.drift_alerts || []);
+  void Promise.all([loadCandidates(), loadHistory(), loadDevices(), loadConnections(), loadContextPacks()])
+    .then(()=>renderDrift(result.drift_alerts || []))
+    .catch(error=>notify("Some workspace details are still loading: "+error.message,true));
 }
 
 function renderWorkspaceMap(workspace, state) {
@@ -320,28 +368,50 @@ function renderAttention(decisions, questions, drift) {
   if(items.length>5)target.append(node("p","attention-more",(items.length-5)+" more items are listed in their sections below."));
 }
 
+function renderMemoryFeed(state) {
+  const target=$("memory-feed-list");if(!target)return;target.replaceChildren();
+  const groups=[
+    ["decisions","Decision"],["constraints","Constraint"],["rejected_options","Rejected alternative"],
+    ["open_questions","Open question"],["implementation_state","Implementation"],["drift_alerts","Drift alert"]
+  ];
+  const records=sortRecent(groups.flatMap(([key,kind])=>(Array.isArray(state[key])?state[key]:[]).map(item=>({...item,_memoryKind:kind}))));
+  if(!records.length)return empty(target,"Your project memory will appear here as records are added.");
+  for(const item of records){
+    const row=node("article","memory-feed-item");
+    const copy=node("div","memory-feed-copy");
+    copy.append(node("span","memory-feed-kind",item._memoryKind),node("h3","",item.title||item.question||item.name||"Untitled record"));
+    const detail=item.description||item.context||item.reason||item.explanation||"No additional detail recorded.";
+    copy.append(node("p","",detail));
+    const meta=node("span","memory-feed-time",item.updated_at||item.created_at||item.changed_at?new Date(item.updated_at||item.created_at||item.changed_at).toLocaleString():"Date unavailable");
+    const status=node("span","pill",item.status||"recorded");
+    const open=node("button","quiet memory-feed-open","View details");open.type="button";open.addEventListener("click",()=>openRecordDetails(item,item._memoryKind));
+    row.append(copy,meta,status,open);target.append(row);
+  }
+}
 function renderRecords(id, items, title, description) {
   const target = $(id); target.replaceChildren();
   if (!items?.length) return empty(target, "Nothing recorded here yet.");
-  for (const item of items) {
+  for (const item of sortRecent(items)) {
     const card = node("article","record");
     const top = node("div","record-top");
-    top.append(node("h3","",title(item)));
+    const open=node("button","record-open",title(item));open.type="button";
+    open.addEventListener("click",()=>openRecordDetails(item,id.replace("-list","")));
+    top.append(open);
     if (item.is_hard !== undefined) top.append(pill(item.is_hard ? "hard" : "soft"));
     card.append(top);
     if (description(item)) card.append(node("p","",description(item)));
-    target.append(card);
+    const view=node("button","quiet record-view","View details");view.type="button";view.addEventListener("click",()=>openRecordDetails(item,id.replace("-list","")));
+    card.append(view);target.append(card);
   }
 }
 function renderDecisions(items) {
   const target = $("decision-list"); target.replaceChildren();
   if (!items.length) return empty(target,"No decisions yet. Propose the first one.");
-  const order = ["proposed","confirmed","rejected","superseded"];
-  items.sort((a,b) => order.indexOf(a.status)-order.indexOf(b.status));
-  for (const item of items) {
+  for (const item of sortRecent(items)) {
     const card = node("article","record");
     const top = node("div","record-top");
-    const title = node("h3","",item.title);
+    const title = node("button","record-open",item.title);title.type="button";
+    title.addEventListener("click",()=>openRecordDetails(item,"decision"));
     top.append(title,pill(item.status));
     card.append(top);
     if (item.description) card.append(node("p","",item.description));
@@ -439,10 +509,10 @@ async function loadCandidates() {
 }
 function renderQuestions(items) {
   const target=$("question-list");target.replaceChildren();
-  const open=items.filter(x=>x.status==="open");
+  const open=sortRecent(items.filter(x=>x.status==="open"));
   if(!open.length)return empty(target,"No open questions.");
   for(const item of open){
-    const card=node("article","record");card.append(node("h3","",item.question));
+    const card=node("article","record");const heading=node("button","record-open",item.question);heading.type="button";heading.addEventListener("click",()=>openRecordDetails(item,"open question"));card.append(heading);
     if(item.context)card.append(node("p","",item.context));
     const done=node("button","quiet","Mark resolved");done.className="quiet";
     done.addEventListener("click",async()=>{try{await api("/api/open-questions/"+item.id,{method:"PATCH",body:JSON.stringify({status:"resolved"})});notify("Question resolved.");await refreshWorkspace();}catch(e){notify(e.message,true);}});
@@ -452,8 +522,8 @@ function renderQuestions(items) {
 function renderImplementation(items) {
   const target=$("implementation-list");target.replaceChildren();
   if(!items.length)return empty(target,"No implementation items.");
-  for(const item of items){
-    const card=node("article","record");const top=node("div","record-top");top.append(node("h3","",item.title),pill(item.status));card.append(top);
+  for(const item of sortRecent(items)){
+    const card=node("article","record");const top=node("div","record-top");const heading=node("button","record-open",item.title);heading.type="button";heading.addEventListener("click",()=>openRecordDetails(item,"implementation"));top.append(heading,pill(item.status));card.append(top);
     if(item.description)card.append(node("p","",item.description));
     const select=node("select");for(const s of ["not_started","in_progress","blocked","completed"]){const o=node("option","",s.replace("_"," "));o.value=s;o.selected=s===item.status;select.append(o);}
     select.addEventListener("change",async()=>{try{await api("/api/implementation-items/"+item.id,{method:"PATCH",body:JSON.stringify({status:select.value})});notify("Work item updated.");await refreshWorkspace();}catch(e){notify(e.message,true);}});
@@ -463,9 +533,9 @@ function renderImplementation(items) {
 function renderDrift(items) {
   const target=$('drift-list');target.replaceChildren();
   if(!items.length)return empty(target,'No open conflicts detected.');
-  for(const item of items){
+  for(const item of sortRecent(items)){
     const card=node('article','record');
-    card.append(node('h3','',item.title || ((item.category || 'Project') + ' conflict')));
+    const heading=node('button','record-open',item.title || ((item.category || 'Project') + ' conflict'));heading.type='button';heading.addEventListener('click',()=>openRecordDetails(item,'drift alert'));card.append(heading);
     card.append(node('p','',item.explanation || item.description || 'A new suggestion may conflict with a confirmed decision.'));
     const actions=node('div','record-actions');
     const compare=node('button','quiet','Compare');
@@ -717,8 +787,65 @@ let authMode="signin";$("signin-tab").addEventListener("click",()=>setAuthMode("
 $("forgot-password").addEventListener("click",async()=>{const email=$("email").value.trim();if(!email||!email.includes("@")){notify("Enter your account email address first.",true);$("email").focus();return;}const button=$("forgot-password");button.disabled=true;try{await api("/api/auth/recover",{method:"POST",body:JSON.stringify({email})});notify("If an account matches that address, a recovery email has been sent.");}catch(error){notify(error.message,true);}finally{button.disabled=false;}});
 $("login-form").addEventListener("submit",async e=>{e.preventDefault();$("login-error").className="error";$("login-error").textContent="";const submit=$("auth-submit");submit.disabled=true;try{if(authMode==="signup"){const active=await signUp($("email").value.trim(),$("password").value);if(!active){$("login-error").className="auth-message";$("login-error").textContent="Account created. Check your email for a confirmation link, then return here to sign in.";return;}}else{await signIn($("email").value.trim(),$("password").value);}signedIn(true);try{await registerDevice();}catch(deviceError){notify("Device status could not be updated: "+deviceError.message,true);}await loadWorkspaces();}catch(error){clearSessionState();$("login-error").textContent=error instanceof TypeError?"Could not reach the sign-in service. Check your connection or try another browser/network.":error.message;signedIn(false);}finally{submit.disabled=false;}});
 $("first-workspace-form").addEventListener("submit",async e=>{e.preventDefault();const submit=e.submitter;submit.disabled=true;try{await api("/api/workspaces",{method:"POST",body:JSON.stringify({name:$("first-workspace-name").value.trim(),goal:$("first-workspace-goal").value.trim()})});notify("Workspace created. Your project is ready.");await loadWorkspaces();}catch(error){notify(error.message,true);}finally{submit.disabled=false;}});
+function openProfileDialog(kind) {
+  const profile=sessionProfile();
+  const dialog=node("dialog","profile-dialog");
+  const panel=node("div","profile-dialog-panel");
+  const kicker=node("p","eyebrow",kind==="account"?"ACCOUNT":"PREFERENCES");
+  const heading=node("h2","",kind==="account"?"Your account":"Settings");
+  panel.append(kicker,heading);
+  if(kind==="account"){
+    panel.append(node("p","",profile.name || "Continuum account"));
+    panel.append(node("p","",profile.email || "Account email is unavailable."));
+    panel.append(node("p","","Your sign-in is managed securely by your connected account."));
+  }else{
+    panel.append(node("p","", "Appearance"));
+    const theme=node("button","secondary",document.documentElement.dataset.theme==="dark"?"Switch to light theme":"Switch to dark theme");
+    theme.type="button";
+    theme.addEventListener("click",()=>{
+      const next=document.documentElement.dataset.theme==="dark"?"light":"dark";
+      try{localStorage.setItem("continuum_theme",next);}catch{}
+      applyTheme(next);syncProfileMenu();
+      theme.textContent=next==="dark"?"Switch to light theme":"Switch to dark theme";
+    });
+    panel.append(theme);
+    panel.append(node("p","", "Privacy & capture"));
+    panel.append(node("p","", "Continuum only processes content you explicitly share or approve. It does not monitor other apps or silently collect conversations."));
+  }
+  const actions=node("div","profile-dialog-actions");
+  const close=node("button","primary","Done");close.type="button";
+  close.addEventListener("click",()=>dialog.close());
+  actions.append(close);panel.append(actions);dialog.append(panel);
+  document.body.append(dialog);dialog.addEventListener("close",()=>dialog.remove(),{once:true});
+  dialog.showModal();close.focus();
+}
+$("profile-menu-button").addEventListener("click",()=>{
+  const menu=$("profile-menu"),open=menu.hidden;
+  menu.hidden=!open;$("profile-menu-button").setAttribute("aria-expanded",String(open));
+});
+$("profile-account").addEventListener("click",()=>{$("profile-menu").hidden=true;$("profile-menu-button").setAttribute("aria-expanded","false");openProfileDialog("account");});
+$("profile-settings").addEventListener("click",()=>{$("profile-menu").hidden=true;$("profile-menu-button").setAttribute("aria-expanded","false");openProfileDialog("settings");});
+$("profile-appearance").addEventListener("click",()=>{
+  const next=document.documentElement.dataset.theme==="dark"?"light":"dark";
+  try{localStorage.setItem("continuum_theme",next);}catch{}
+  applyTheme(next);syncProfileMenu();
+});
+$("profile-sign-out").addEventListener("click",()=>{$("profile-menu").hidden=true;$("sign-out").click();});
+$("profile-workspace-select").addEventListener("change",async e=>{
+  workspaceId=e.target.value;$("workspace-select").value=workspaceId;
+  $("profile-menu").hidden=true;$("profile-menu-button").setAttribute("aria-expanded","false");
+  try{await refreshWorkspace();if(window.continuumNavigate)window.continuumNavigate(location.hash.slice(1)||"overview");}
+  catch(error){notify(error.message,true);}
+});
+document.addEventListener("click",event=>{
+  const wrap=$("profile-menu-wrap");
+  if(wrap&&!wrap.contains(event.target)){$("profile-menu").hidden=true;$("profile-menu-button").setAttribute("aria-expanded","false");}
+});
+document.addEventListener("keydown",event=>{
+  if(event.key==="Escape"){$("profile-menu").hidden=true;$("profile-menu-button").setAttribute("aria-expanded","false");}
+});
 $("sign-out").addEventListener("click",async()=>{try{if(!token&&refreshToken)await refreshSession();if(token)await fetch(SUPABASE_URL+"/auth/v1/logout",{method:"POST",headers:{"Content-Type":"application/json",apikey:SUPABASE_KEY,Authorization:"Bearer "+token},signal:AbortSignal.timeout(5000)});}catch{}clearSessionState();workspaceId=null;signedIn(false);$("password").value="";$("page-title").textContent="Welcome to Continuum";notify("Signed out.");});
-$("workspace-select").addEventListener("change",async e=>{workspaceId=e.target.value;try{await refreshWorkspace();}catch(err){notify(err.message,true);}});
+$("workspace-select").addEventListener("change",async e=>{workspaceId=e.target.value;$("profile-workspace-select").value=workspaceId;try{await refreshWorkspace();}catch(err){notify(err.message,true);}});
 $("new-decision-toggle").addEventListener("click",()=>$("decision-form").hidden=!$("decision-form").hidden);
 $("cancel-decision").addEventListener("click",()=>$("decision-form").hidden=true);
 $("decision-form").addEventListener("submit",async e=>{e.preventDefault();try{await api("/api/workspaces/"+workspaceId+"/decisions",{method:"POST",body:JSON.stringify({title:$("decision-title").value.trim(),description:$("decision-description").value,reason:$("decision-reason").value})});e.target.reset();e.target.hidden=true;notify("Saved as a proposal. It is not confirmed.");await refreshWorkspace();}catch(err){notify(err.message,true);}});
@@ -775,13 +902,24 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
   window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js").catch(() => {}));
 }
 
-$("theme-toggle").addEventListener("click", () => {
+$("theme-toggle")?.addEventListener("click", () => {
   const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
   try { localStorage.setItem("continuum_theme", next); } catch {}
-  applyTheme(next);
+  applyTheme(next);syncProfileMenu();
 });
 
-async function restoreSession(){if(!refreshToken)return;try{await refreshSession();signedIn(true);try{await registerDevice();}catch{}await loadWorkspaces();}catch(error){signedIn(false);notify(error.message || "Could not restore your session. Check your connection and try again.",true);}}
+async function restoreSession(){
+  if(!refreshToken){$("session-restore-view").hidden=true;$("login-view").hidden=false;return;}
+  $("session-restore-view").hidden=false;$("login-view").hidden=true;
+  try{
+    await refreshSession();signedIn(true);
+    try{await registerDevice();}catch{}
+    await loadWorkspaces();
+  }catch(error){
+    $("session-restore-view").hidden=true;signedIn(false);
+    notify(error.message || "Could not restore your session. Check your connection and try again.",true);
+  }
+}
 void restoreSession();
 const oauthReturn = new URLSearchParams(location.search);
 if (oauthReturn.has("connection")) {

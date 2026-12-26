@@ -5,6 +5,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.util.Base64
 import android.view.HapticFeedbackConstants
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
@@ -104,6 +105,7 @@ import java.time.Duration
 
 private val Context.continuumDataStore by preferencesDataStore(name = "continuum_settings")
 private val ONBOARDING_COMPLETE = booleanPreferencesKey("onboarding_complete")
+private val LocalCompactHeight = staticCompositionLocalOf { false }
 
 private val LightScheme = lightColorScheme(
   primary = FlowColors.blue, onPrimary = Color.White,
@@ -135,9 +137,9 @@ private val DarkScheme = darkColorScheme(
 private enum class Destination(val label: String) {
   HOME("Home"), MEMORY("Memory"), REVIEW("Review"), CONNECT("Connect")
 }
-private enum class EntryStage { ONBOARDING, AUTH, WORKSPACE, APP }
+private enum class EntryStage { ONBOARDING, AUTH, WORKSPACE, RESTORING, APP }
 private data class Workspace(val id: String, val name: String)
-private data class RecordItem(val id: String, val title: String, val detail: String = "", val status: String = "", val metadata: String = "")
+private data class RecordItem(val id: String, val title: String, val detail: String = "", val status: String = "", val metadata: String = "", val timestamp: String = "")
 private data class SourceChoice(val id: String, val name: String, val mimeType: String, val provider: String)
 
 private data class UiState(
@@ -194,13 +196,15 @@ class ComposeMainActivity : ComponentActivity() {
     enableEdgeToEdge()
     WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = true
     val prefs = getSharedPreferences("continuum", Context.MODE_PRIVATE)
+    val saved = vault.refreshToken()
     ui = ui.copy(
+      stage = if (!saved.isNullOrBlank()) EntryStage.RESTORING else EntryStage.ONBOARDING,
       dark = prefs.getBoolean("dark_mode", false),
       aiTargets = prefs.getStringSet("selected_ai_tools", emptySet())?.toSet() ?: emptySet()
     )
     val shared = if (intent?.action == Intent.ACTION_SEND && intent.type == "text/plain")
       intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty() else ""
-    if (shared.isNotBlank()) ui = ui.copy(captureText = shared.take(100000), status = "Shared text is ready for your review. It has not been uploaded.")
+    if (shared.isNotBlank()) ui = ui.copy(destination = Destination.HOME, captureText = shared.take(100000), captureConfirm = true, status = "Shared content is ready for your approval. Nothing has been uploaded.")
     handleAuthReturn(intent)
     setContent {
       SideEffect {
@@ -239,7 +243,6 @@ class ComposeMainActivity : ComponentActivity() {
         )
       }
     }
-    val saved = vault.refreshToken()
     lifecycleScope.launch {
       val completed = continuumDataStore.data.first()[ONBOARDING_COMPLETE] ?: false
       if (saved.isNullOrBlank() && completed) ui = ui.copy(stage = EntryStage.AUTH)
@@ -253,7 +256,7 @@ class ComposeMainActivity : ComponentActivity() {
     handleAuthReturn(intent)
     if (intent.action == Intent.ACTION_SEND && intent.type == "text/plain") {
       val text = intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty()
-      if (text.isNotBlank()) ui = ui.copy(destination = Destination.HOME, captureText = text.take(100000), status = "Shared text loaded for review. Nothing has been uploaded.")
+      if (text.isNotBlank()) ui = ui.copy(destination = Destination.HOME, captureText = text.take(100000), captureConfirm = true, status = "Shared content is ready for your approval. Nothing has been uploaded.")
     }
   }
 
@@ -300,16 +303,31 @@ class ComposeMainActivity : ComponentActivity() {
     loadWorkspaces()
   }
 
-  private fun restoreSession(saved: String) = launchWork {
-    val session = withContext(Dispatchers.IO) { api.refresh(saved) }
-    accessToken = session.optString("access_token")
-    refreshToken = session.optString("refresh_token").ifBlank { saved }
-    vault.updateRefreshToken(refreshToken!!)
-    withContext(Dispatchers.IO) {
-      runCatching { api.authorized("POST", "/api/devices/register",
-        JSONObject().put("device_id", deviceId).put("device_name", "Android companion").put("platform", "android"), accessToken!!) }
+  private fun restoreSession(saved: String) {
+    lifecycleScope.launch {
+      ui = ui.copy(busy = true)
+      try {
+        val session = withContext(Dispatchers.IO) { api.refresh(saved) }
+        accessToken = session.optString("access_token")
+        val restoredEmail = session.optJSONObject("user")?.optString("email").orEmpty().ifBlank {
+          runCatching { JSONObject(String(Base64.decode(accessToken!!.split(".")[1], Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING))).optString("email") }.getOrDefault("")
+        }
+        ui = ui.copy(email = restoredEmail)
+        refreshToken = session.optString("refresh_token").ifBlank { saved }
+        vault.updateRefreshToken(refreshToken!!)
+        withContext(Dispatchers.IO) {
+          runCatching { api.authorized("POST", "/api/devices/register",
+            JSONObject().put("device_id", deviceId).put("device_name", "Android companion").put("platform", "android"), accessToken!!) }
+        }
+        loadWorkspaces()
+      } catch (error: Exception) {
+        vault.clear()
+        accessToken = null
+        refreshToken = null
+        ui = ui.copy(stage = EntryStage.AUTH, authMode = "signin", password = "", busy = false,
+          status = error.message ?: "Your session could not be restored. Please sign in again.")
+      }
     }
-    loadWorkspaces()
   }
 
   private suspend fun loadWorkspaces() {
@@ -517,6 +535,7 @@ class ComposeMainActivity : ComponentActivity() {
 
   private fun approveCapture() = launchWork {
     require(ui.captureText.trim().isNotEmpty()) { "Add or share some text to review first." }
+    require(!isHttpLinkOnly(ui.captureText)) { "This is a conversation link, not the conversation text. Continuum cannot read private AI chat links directly. Share or paste the chat text instead." }
     val payload = JSONObject().put("consent", true).put("workspace_id", ui.selectedWorkspaceId)
       .put("source_platform", "other").put("content", ui.captureText.trim())
       .put("metadata", JSONObject().put("capture_method", "android_share_or_paste").put("client_version", "1.0.0").put("device_id", deviceId))
@@ -657,10 +676,25 @@ private fun ContinuumRoot(
 
   if (state.captureConfirm) AlertDialog(
     onDismissRequest = { onState(state.copy(captureConfirm = false)) },
-    title = { Text("Approve this capture?") },
-    text = { Text("Only the text shown in the capture field will be sent to Continuum for extraction. The configured extraction provider processes it to identify candidates. Continuum stores structured results and a content hash, not the raw capture. Do not submit passwords or secrets.") },
-    confirmButton = { TextButton(onClick = { onApproveCapture() }) { Text("Approve and sync") } },
-    dismissButton = { TextButton(onClick = { onState(state.copy(captureConfirm = false)) }) { Text("Cancel") } }
+    title = { Text("Review shared content") },
+    text = {
+      Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (isHttpLinkOnly(state.captureText)) {
+          StatusPill("LINK ONLY", Semantic.Pending)
+          Text("This share contains a link, not the conversation itself. Continuum cannot fetch private AI conversation links directly. Share or paste the chat text to import its contents.", style = MaterialTheme.typography.bodyMedium)
+        } else {
+          Text("Review the content below. Only this text will be sent to Continuum for extraction; nothing is uploaded until you approve.", style = MaterialTheme.typography.bodyMedium)
+          Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(12.dp)) {
+            Text(state.captureText.take(900), Modifier.fillMaxWidth().padding(12.dp), style = MaterialTheme.typography.bodySmall, maxLines = 8, overflow = TextOverflow.Ellipsis)
+          }
+          Text("The configured extraction provider processes the approved text. Continuum stores structured results and a content hash, not the raw excerpt. Do not submit passwords or secrets.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+      }
+    },
+    confirmButton = {
+      TextButton(onClick = { if (isHttpLinkOnly(state.captureText)) onState(state.copy(status = "This link cannot be imported by itself. Share or paste the conversation text instead.")) else onApproveCapture() }, enabled = !state.busy && !isHttpLinkOnly(state.captureText)) { Text(if (state.busy) "Preparing…" else "Approve and sync") }
+    },
+    dismissButton = { TextButton(onClick = { onState(state.copy(captureConfirm = false, captureText = "")) }) { Text("Cancel") } }
   )
 
   if (state.workspaceSheet) ModalBottomSheet(onDismissRequest = { onState(state.copy(workspaceSheet = false)) }, shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp), containerColor = MaterialTheme.colorScheme.surface) {
@@ -757,6 +791,7 @@ private fun ContinuumRoot(
         EntryStage.ONBOARDING -> OnboardingScreen(state, onState)
         EntryStage.AUTH -> AuthScreen(state, onState, onSignIn, onSignUp, onRecoverPassword)
         EntryStage.WORKSPACE -> WorkspaceSetupScreen(state, onState, onCreateWorkspace)
+        EntryStage.RESTORING -> SessionRestoreScreen()
         EntryStage.APP -> MainWorkspaceScreen(
           state, onState, onRefresh, onLoadCandidates, onLoadConnections,
           onConnectProvider, onLoadSourceCatalog, onApproveSource, onToggleSource, onRemoveSource, onInstallGithubApp, onResolveDrift,
@@ -766,6 +801,18 @@ private fun ContinuumRoot(
           onReview = { reviewItem = it }
         )
       }
+    }
+  }
+}
+
+@Composable
+private fun SessionRestoreScreen() {
+  Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background), contentAlignment = Alignment.Center) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+      ContinuumBrandLockup()
+      CircularProgressIndicator(color = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp), strokeWidth = 2.dp)
+      Text("Continuing your workspace…", style = MaterialTheme.typography.titleMedium)
+      Text("Restoring your secure session.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
   }
 }
@@ -925,6 +972,8 @@ private fun MainWorkspaceScreen(
   onOpenNewItem: () -> Unit, onReview: (RecordItem) -> Unit
 ) {
   var menuExpanded by remember { mutableStateOf(false) }
+  var accountDialog by remember { mutableStateOf(false) }
+  var settingsDialog by remember { mutableStateOf(false) }
   LaunchedEffect(state.destination, state.selectedWorkspaceId) {
     when (state.destination) {
       Destination.CONNECT, Destination.MEMORY -> if (state.selectedWorkspaceId.isNotBlank()) onLoadConnections()
@@ -932,7 +981,10 @@ private fun MainWorkspaceScreen(
       else -> Unit
     }
   }
-  Column(Modifier.fillMaxSize().imePadding()) {
+  BoxWithConstraints(Modifier.fillMaxSize()) {
+    val compactHeight = maxHeight < 720.dp
+    CompositionLocalProvider(LocalCompactHeight provides compactHeight) {
+    Column(Modifier.fillMaxSize().imePadding()) {
     TopAppBar(
       title = {
         Column(Modifier.clickable(onClick = onOpenWorkspace)) {
@@ -949,15 +1001,25 @@ private fun MainWorkspaceScreen(
         }
       },
       actions = {
+        val initials = state.fullName.trim().split(Regex("\\s+")).filter { it.isNotBlank() }.mapNotNull { it.firstOrNull()?.uppercaseChar() }.take(2).joinToString("")
+          .ifBlank { state.email.substringBefore("@").take(2).uppercase().ifBlank { "U" } }
         Box {
-          IconButton(onClick = { menuExpanded = true }) { Icon(Icons.Outlined.MoreHoriz, contentDescription = "More options") }
+          Surface(
+            modifier = Modifier.padding(end = 8.dp).size(40.dp).clip(CircleShape).clickable { menuExpanded = true },
+            shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+          ) { Box(contentAlignment = Alignment.Center) { Text(initials, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onPrimaryContainer, fontWeight = FontWeight.Bold) } }
           DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+            DropdownMenuItem(text = { Text("Account") }, onClick = { menuExpanded = false; accountDialog = true })
             DropdownMenuItem(text = { Text("Appearance") }, onClick = { menuExpanded = false; onToggleTheme() })
+            DropdownMenuItem(text = { Text("Settings") }, onClick = { menuExpanded = false; settingsDialog = true })
+            HorizontalDivider()
             DropdownMenuItem(text = { Text("Switch workspace") }, onClick = { menuExpanded = false; onOpenWorkspace() })
             DropdownMenuItem(text = { Text("Sign out") }, onClick = { menuExpanded = false; onSignOut() })
           }
         }
       },
+      modifier = Modifier.height(if (compactHeight) 56.dp else 64.dp),
       colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
     )
     val refreshState = rememberPullRefreshState(
@@ -982,7 +1044,31 @@ private fun MainWorkspaceScreen(
       }
       PullRefreshIndicator(state.busy, refreshState, Modifier.align(Alignment.TopCenter))
     }
+    }
   }
+  }
+  if (accountDialog) AlertDialog(
+    onDismissRequest = { accountDialog = false },
+    title = { Text("Your account") },
+    text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+      Text(state.fullName.ifBlank { "Continuum account" }, style = MaterialTheme.typography.titleMedium)
+      Text(state.email.ifBlank { "Account email is unavailable." }, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    } },
+    confirmButton = { TextButton(onClick = { accountDialog = false }) { Text("Close") } }
+  )
+  if (settingsDialog) AlertDialog(
+    onDismissRequest = { settingsDialog = false },
+    title = { Text("Settings") },
+    text = { Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+      Text("Appearance", style = MaterialTheme.typography.titleSmall)
+      Text(if (state.dark) "Dark theme is active." else "Light theme is active.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      OutlinedButton(onClick = onToggleTheme, modifier = Modifier.fillMaxWidth()) { Text("Switch theme") }
+      HorizontalDivider()
+      Text("Privacy & capture", style = MaterialTheme.typography.titleSmall)
+      Text("Continuum only processes content you explicitly share or approve. It does not monitor other apps.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    } },
+    confirmButton = { TextButton(onClick = { settingsDialog = false }) { Text("Done") } }
+  )
 }
 
 @Composable
@@ -996,7 +1082,8 @@ private fun HomeScreen(
   val questions = state.state.optJSONArray("open_questions")?.length() ?: 0
   val alerts = state.state.optJSONArray("drift_alerts")?.length() ?: 0
   val pending = state.candidates.size
-  LazyColumn(contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+  val compact = LocalCompactHeight.current
+  LazyColumn(contentPadding = PaddingValues(horizontal = 20.dp, vertical = if (compact) 8.dp else 12.dp), verticalArrangement = Arrangement.spacedBy(if (compact) 9.dp else 14.dp)) {
     item {
       FlowPageHeader("PROJECT CONTINUITY  ·  STATE V${state.state.optJSONObject("workspace")?.optInt("state_version", 0) ?: 0}", "Keep the thread.", "A clear view of what is known, what needs attention, and what comes next.", "Workspace overview")
     }
@@ -1026,17 +1113,17 @@ private fun HomeScreen(
         val compactWidth = maxWidth < 350.dp
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
           if (compactWidth) {
-            MetricCard("DECISIONS", decisions.toString(), "Established & proposed", Modifier.fillMaxWidth(), Semantic.Confirmed) { onState(state.copy(destination = Destination.MEMORY, memoryTab = 0)) }
-            MetricCard("CONSTRAINTS", constraints.toString(), "Non-negotiables", Modifier.fillMaxWidth(), Semantic.Constraint) { onState(state.copy(destination = Destination.MEMORY, memoryTab = 1)) }
-            MetricCard("OPEN QUESTIONS", questions.toString(), "Still unresolved", Modifier.fillMaxWidth(), Semantic.Neutral) { onState(state.copy(destination = Destination.MEMORY, memoryTab = 3)) }
+            MetricCard("DECISIONS", decisions.toString(), "Established & proposed", Modifier.fillMaxWidth(), Semantic.Confirmed) { onState(state.copy(destination = Destination.MEMORY, memoryTab = 1)) }
+            MetricCard("CONSTRAINTS", constraints.toString(), "Non-negotiables", Modifier.fillMaxWidth(), Semantic.Constraint) { onState(state.copy(destination = Destination.MEMORY, memoryTab = 2)) }
+            MetricCard("OPEN QUESTIONS", questions.toString(), "Still unresolved", Modifier.fillMaxWidth(), Semantic.Neutral) { onState(state.copy(destination = Destination.MEMORY, memoryTab = 4)) }
             MetricCard("DRIFT ALERTS", alerts.toString(), "Needs inspection", Modifier.fillMaxWidth(), if (alerts > 0) Semantic.Drift else Semantic.Neutral) { onState(state.copy(destination = Destination.REVIEW)) }
           } else {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-              MetricCard("DECISIONS", decisions.toString(), "Established & proposed", Modifier.weight(1f), Semantic.Confirmed) { onState(state.copy(destination = Destination.MEMORY, memoryTab = 0)) }
-              MetricCard("CONSTRAINTS", constraints.toString(), "Non-negotiables", Modifier.weight(1f), Semantic.Constraint) { onState(state.copy(destination = Destination.MEMORY, memoryTab = 1)) }
+              MetricCard("DECISIONS", decisions.toString(), "Established & proposed", Modifier.weight(1f), Semantic.Confirmed) { onState(state.copy(destination = Destination.MEMORY, memoryTab = 1)) }
+              MetricCard("CONSTRAINTS", constraints.toString(), "Non-negotiables", Modifier.weight(1f), Semantic.Constraint) { onState(state.copy(destination = Destination.MEMORY, memoryTab = 2)) }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-              MetricCard("OPEN QUESTIONS", questions.toString(), "Still unresolved", Modifier.weight(1f), Semantic.Neutral) { onState(state.copy(destination = Destination.MEMORY, memoryTab = 3)) }
+              MetricCard("OPEN QUESTIONS", questions.toString(), "Still unresolved", Modifier.weight(1f), Semantic.Neutral) { onState(state.copy(destination = Destination.MEMORY, memoryTab = 4)) }
               MetricCard("DRIFT ALERTS", alerts.toString(), "Needs inspection", Modifier.weight(1f), if (alerts > 0) Semantic.Drift else Semantic.Neutral) { onState(state.copy(destination = Destination.REVIEW)) }
             }
           }
@@ -1098,6 +1185,8 @@ private fun HomeScreen(
 }
 
 
+private fun isHttpLinkOnly(raw: String): Boolean = raw.trim().matches(Regex("(?i)^https?://\\S+$"))
+
 private fun humanTime(raw: String): String {
   val instant = runCatching { Instant.parse(raw) }.getOrNull() ?: return raw.take(32)
   val now = Instant.now()
@@ -1116,17 +1205,35 @@ private enum class Semantic { Confirmed, Pending, Constraint, Drift, Neutral }
 
 @Composable
 private fun MemoryScreen(state: UiState, onState: (UiState) -> Unit, onOpenNewItem: () -> Unit) {
-  val tabs = listOf("Decisions", "Constraints", "Rejected", "Open")
-  val keys = listOf("decisions", "constraints", "rejected_options", "open_questions")
-  val key = keys[state.memoryTab]
-  val array = state.state.optJSONArray(key) ?: JSONArray()
-  val records = (0 until array.length()).mapNotNull { i ->
-    array.optJSONObject(i)?.let { obj ->
-      RecordItem(obj.optString("id", i.toString()), obj.optString("title").ifBlank { obj.optString("question", obj.optString("name", "Untitled record")) },
-        obj.optString("description"), obj.optString("status"),
-        listOf(obj.optString("source_platform"), humanTime(obj.optString("created_at")), if (obj.has("version")) "v${obj.optInt("version")}" else "").filter { it.isNotBlank() }.joinToString(" · "))
+  val tabs = listOf("All", "Decisions", "Constraints", "Rejected", "Open", "Implementation")
+  val keys = listOf("all", "decisions", "constraints", "rejected_options", "open_questions", "implementation_state")
+  var selectedMemoryRecord by remember { mutableStateOf<RecordItem?>(null) }
+  val selectedKeys = if (state.memoryTab == 0) keys.drop(1) else listOf(keys[state.memoryTab])
+  val records = selectedKeys.flatMap { key ->
+    val array = state.state.optJSONArray(key) ?: JSONArray()
+    (0 until array.length()).mapNotNull { i ->
+      array.optJSONObject(i)?.let { obj ->
+        val created = obj.optString("created_at")
+        val updated = obj.optString("updated_at").ifBlank { created }
+        val kind = when (key) {
+          "decisions" -> "Decision"
+          "constraints" -> "Constraint"
+          "rejected_options" -> "Rejected alternative"
+          "open_questions" -> "Open question"
+          else -> "Implementation"
+        }
+        val metadata = listOf(
+          kind, obj.optString("source_platform"), obj.optString("category"),
+          obj.optString("reason").takeIf { it.isNotBlank() }?.let { "Reason: $it" }.orEmpty(),
+          if (obj.has("is_hard")) if (obj.optBoolean("is_hard")) "Hard constraint" else "Soft constraint" else "",
+          if (updated.isNotBlank()) "Updated ${humanTime(updated)}" else "",
+          if (obj.has("version")) "v${obj.optInt("version")}" else ""
+        ).filter { it.isNotBlank() }.joinToString(" · ")
+        RecordItem(obj.optString("id", i.toString()), obj.optString("title").ifBlank { obj.optString("question", obj.optString("name", "Untitled record")) },
+          obj.optString("description").ifBlank { obj.optString("context") }, obj.optString("status"), metadata, updated)
+      }
     }
-  }
+  }.sortedByDescending { it.timestamp }
   Column(Modifier.fillMaxSize()) {
     Column(Modifier.padding(horizontal = 20.dp, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
       FlowPageHeader("PROJECT MEMORY", "What your project knows.", "Decisions, constraints, rejected paths and unanswered questions.", "A structured record, always under your control.")
@@ -1142,7 +1249,7 @@ private fun MemoryScreen(state: UiState, onState: (UiState) -> Unit, onOpenNewIt
         Text("Your project records will appear here.", color = MaterialTheme.colorScheme.onSurfaceVariant)
       }
     } else LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-    if (state.memoryTab == 0 && state.history.isNotEmpty()) item {
+    if (state.memoryTab == 1 && state.history.isNotEmpty()) item {
       FlowCard {
         Eyebrow("DECISION HISTORY")
         state.history.take(12).forEach { event ->
@@ -1155,6 +1262,7 @@ private fun MemoryScreen(state: UiState, onState: (UiState) -> Unit, onOpenNewIt
     }
       items(records) { record ->
         FlowCard {
+          Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { selectedMemoryRecord = record }, verticalArrangement = Arrangement.spacedBy(8.dp)) {
           Row(verticalAlignment = Alignment.CenterVertically) {
             Text(record.title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
             if (record.status.isNotBlank()) StatusPill(record.status.uppercase(), when (record.status.lowercase()) {
@@ -1167,10 +1275,26 @@ private fun MemoryScreen(state: UiState, onState: (UiState) -> Unit, onOpenNewIt
           }
           if (record.detail.isNotBlank()) Text(record.detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
           if (record.metadata.isNotBlank()) Text(record.metadata, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+          Text("View full record  →", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+          }
         }
       }
     }
-    if (state.memoryTab == 0) Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.CenterEnd) {
+    if (selectedMemoryRecord != null) {
+      val record = selectedMemoryRecord!!
+      AlertDialog(
+        onDismissRequest = { selectedMemoryRecord = null },
+        title = { Text(record.title) },
+        text = { Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+          if (record.status.isNotBlank()) StatusPill(record.status.uppercase(), when(record.status.lowercase()) { "confirmed" -> Semantic.Confirmed; "proposed","pending" -> Semantic.Pending; "rejected" -> Semantic.Drift; else -> Semantic.Neutral })
+          Text(record.detail.ifBlank { "No description was recorded." }, style = MaterialTheme.typography.bodyMedium)
+          if (record.metadata.isNotBlank()) Text(record.metadata, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+          Text("This record remains part of the workspace history. Its status is shown separately from its content.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } },
+        confirmButton = { TextButton(onClick = { selectedMemoryRecord = null }) { Text("Close") } }
+      )
+    }
+    if (state.memoryTab in 0..1) Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.CenterEnd) {
       ExtendedFloatingActionButton(onClick = onOpenNewItem, icon = { Icon(Icons.Outlined.Add, null) }, text = { Text("Propose") }, containerColor = MaterialTheme.colorScheme.primaryContainer, contentColor = MaterialTheme.colorScheme.primary)
     }
   }
@@ -1238,9 +1362,10 @@ private fun ReviewScreen(state: UiState, onReview: (RecordItem) -> Unit, onReloa
       confirmButton = { TextButton(onClick = { compareAlert = null }) { Text("Close") } }
     )
   }
+  val compact = LocalCompactHeight.current
   LazyColumn(
-    Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 16.dp),
-    verticalArrangement = Arrangement.spacedBy(12.dp)
+    Modifier.fillMaxSize().padding(horizontal = if (compact) 14.dp else 20.dp, vertical = if (compact) 10.dp else 16.dp),
+    verticalArrangement = Arrangement.spacedBy(if (compact) 9.dp else 12.dp)
   ) {
     item {
       FlowPageHeader("HUMAN-IN-THE-LOOP", "Your review queue.", "Suggestions and possible conflicts stay separate until you decide what belongs in project memory.", "Nothing is confirmed by an AI suggestion alone.")
@@ -1315,7 +1440,8 @@ private fun ConnectionsScreen(state: UiState, onSignOut: () -> Unit, onRefresh: 
       dismissButton = { TextButton(onClick = { sourceToRemove = null }) { Text("Keep source") } }
     )
   }
-  LazyColumn(contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+  val compact = LocalCompactHeight.current
+  LazyColumn(contentPadding = PaddingValues(if (compact) 14.dp else 20.dp), verticalArrangement = Arrangement.spacedBy(if (compact) 9.dp else 12.dp)) {
     item { FlowPageHeader("ACCOUNTS & SOURCES", "Connected with intention.", "Connect Google or GitHub, then approve only the files or repositories Continuum may read.", "Authorization and source approval are separate."); OutlinedButton(onClick = onRefresh, enabled = !state.busy, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Outlined.Refresh, null); Spacer(Modifier.width(8.dp)); Text("Refresh connections") } }
     item { FlowCard {
       Eyebrow("PROVIDER ACCOUNTS")
@@ -1389,8 +1515,9 @@ private fun ConnectionRow(title: String, state: String, detail: String, icon: an
 
 @Composable
 private fun MetricCard(label: String, value: String, detail: String, modifier: Modifier, semantic: Semantic, onClick: (() -> Unit)? = null) {
+  val compact = LocalCompactHeight.current
   Surface(modifier.then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier), shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surface, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
-    Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp).heightIn(min = 104.dp).animateContentSize(spring())) {
+    Column(Modifier.padding(horizontal = 16.dp, vertical = if (compact) 9.dp else 14.dp).heightIn(min = if (compact) 76.dp else 104.dp).animateContentSize(spring())) {
       Eyebrow(label)
       Text(value, style = MaterialTheme.typography.headlineMedium, color = when (semantic) {
         Semantic.Confirmed -> MaterialTheme.colorScheme.secondary
@@ -1405,12 +1532,13 @@ private fun MetricCard(label: String, value: String, detail: String, modifier: M
 
 @Composable
 private fun FlowPageHeader(kicker: String, title: String, description: String, footnote: String) {
-  Column(Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+  val compact = LocalCompactHeight.current
+  Column(Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 7.dp)) {
     Eyebrow(kicker)
-    Text(title, style = MaterialTheme.typography.displaySmall, color = MaterialTheme.colorScheme.onBackground)
-    Text(description, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text(title, style = if (compact) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.displaySmall, color = MaterialTheme.colorScheme.onBackground)
+    Text(description, style = if (compact) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
     Surface(color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = .55f), shape = RoundedCornerShape(10.dp)) {
-      Row(Modifier.padding(horizontal = 11.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+      Row(Modifier.padding(horizontal = 11.dp, vertical = if (compact) 6.dp else 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(6.dp).clip(CircleShape).background(MaterialTheme.colorScheme.secondary))
         Spacer(Modifier.width(8.dp))
         Text(footnote, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1421,6 +1549,7 @@ private fun FlowPageHeader(kicker: String, title: String, description: String, f
 
 @Composable
 private fun FlowCard(content: @Composable ColumnScope.() -> Unit) {
+  val compact = LocalCompactHeight.current
   Surface(
     shape = RoundedCornerShape(22.dp),
     color = MaterialTheme.colorScheme.surface,
@@ -1428,7 +1557,7 @@ private fun FlowCard(content: @Composable ColumnScope.() -> Unit) {
     shadowElevation = 1.dp,
     tonalElevation = 0.dp,
     modifier = Modifier.fillMaxWidth()
-  ) { Column(Modifier.padding(18.dp).animateContentSize(spring()), verticalArrangement = Arrangement.spacedBy(14.dp), content = content) }
+  ) { Column(Modifier.padding(if (compact) 14.dp else 18.dp).animateContentSize(spring()), verticalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 14.dp), content = content) }
 }
 
 @Composable

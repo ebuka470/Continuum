@@ -35,10 +35,28 @@
     <main class="main">
       <header class="topbar">
         <div><p class="eyebrow">YOUR PROJECT, IN CONTEXT</p><h1 id="page-title">Welcome to Continuum</h1></div>
-        <div class="top-actions"><button id="theme-toggle" class="theme-toggle" type="button" aria-label="Switch colour theme"><span class="theme-glyph" aria-hidden="true">◐</span><span class="theme-label">Appearance</span></button><span id="connection-state" class="connection">Not connected</span></div>
+        <div class="top-actions"><span id="connection-state" class="connection">Not connected</span>
+          <div id="profile-menu-wrap" class="profile-menu-wrap" hidden>
+            <button id="profile-menu-button" class="profile-avatar" type="button" aria-label="Open account menu" aria-haspopup="menu" aria-expanded="false"><span id="profile-initials">U</span></button>
+            <div id="profile-menu" class="profile-menu" role="menu" hidden>
+              <div class="profile-menu-identity"><strong id="profile-name">Your account</strong><span id="profile-email"></span></div>
+              <button id="profile-account" type="button" role="menuitem">Account</button>
+              <button id="profile-appearance" type="button" role="menuitem">Appearance <span id="profile-theme-label"></span></button>
+              <button id="profile-settings" type="button" role="menuitem">Settings</button>
+              <label class="profile-workspace-label" for="profile-workspace-select">Switch workspace</label>
+              <select id="profile-workspace-select" aria-label="Switch workspace" disabled><option>Loading workspaces…</option></select>
+              <button id="profile-sign-out" class="profile-sign-out" type="button" role="menuitem">Sign out</button>
+            </div>
+          </div>
+        </div>
       </header>
 
-      <section id="login-view" class="login-layout">
+      <section id="session-restore-view" class="session-restore" aria-live="polite">
+        <div class="session-restore-mark" aria-hidden="true">↻</div>
+        <h2>Continuing your workspace…</h2>
+        <p class="muted">Restoring your secure session.</p>
+      </section>
+      <section id="login-view" class="login-layout" hidden>
   <div class="intro"><p class="eyebrow">CONTINUITY FOR IMPORTANT WORK</p><h2>One clear project state. Every AI conversation.</h2><p>Keep decisions, constraints and next steps together. Share only the context you choose, whenever you switch assistants.</p><div class="trust-line"><span>Private by design</span><span>Human-approved decisions</span><span>No automatic capture</span></div></div>
   <div class="auth-card"><div class="auth-tabs" role="tablist" aria-label="Account access"><button id="signin-tab" class="auth-tab active" type="button" aria-selected="true">Sign in</button><button id="signup-tab" class="auth-tab" type="button" aria-selected="false">Create account</button></div>
     <form id="login-form" class="login-card"><h2 id="auth-title">Welcome back</h2><p id="auth-subtitle" class="muted">Sign in to continue to your workspace.</p><label>Email address<input id="email" type="email" autocomplete="email" placeholder="you@example.com" required></label><label>Password<input id="password" type="password" autocomplete="current-password" minlength="1" placeholder="Your password" required></label><div class="auth-recovery"><button id="forgot-password" class="inline-link" type="button">Forgot password?</button></div><button id="auth-submit" type="submit" class="primary">Sign in</button><p id="login-error" class="error" role="alert"></p><p id="auth-footnote" class="auth-footnote">New to Continuum? <button id="switch-signup" class="inline-link" type="button">Create an account</button></p></form>
@@ -50,6 +68,10 @@
         <section id="memory-page-header" class="flow-page-header" hidden aria-labelledby="memory-page-title">
   <div><p class="eyebrow">PROJECT MEMORY</p><h2 id="memory-page-title">A record of what matters.</h2><p>Decisions, constraints, rejected paths and open questions — kept distinct, traceable and under your control.</p></div>
   <div class="flow-page-note"><span class="flow-note-dot"></span><span>Only your explicit approvals become confirmed.</span></div>
+</section>
+<section id="memory-feed" class="panel section-panel" hidden aria-labelledby="memory-feed-title">
+  <div class="section-head"><div><p class="eyebrow">LATEST FIRST</p><h2 id="memory-feed-title">Recent memory</h2></div><span class="muted">All record types · chronological</span></div>
+  <div id="memory-feed-list" class="memory-feed-list" aria-live="polite"></div>
 </section>
 <section id="review-page-header" class="flow-page-header" hidden aria-labelledby="review-page-title">
   <div><p class="eyebrow">HUMAN-IN-THE-LOOP</p><h2 id="review-page-title">Review before anything changes.</h2><p>Inspect extracted suggestions and possible conflicts. Nothing becomes authoritative just because an AI proposed it.</p></div>

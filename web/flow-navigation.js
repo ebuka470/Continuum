@@ -17,7 +17,7 @@
     },
     memory: {
       title: 'Project memory',
-      sections: ['memory-page-header', 'decisions', 'project-state'],
+      sections: ['memory-page-header', 'memory-feed', 'decisions', 'project-state'],
       showGrid: true,
       showDecision: true,
       showPack: false
@@ -58,7 +58,7 @@
 
     for (const id of [
       'overview', 'workspace-map-panel', 'attention-panel',
-      'memory-page-header', 'decisions', 'project-state',
+      'memory-page-header', 'memory-feed', 'decisions', 'project-state',
       'review-page-header', 'candidates', 'drift',
       'connect-page-header', 'connections', 'devices', 'history'
     ]) {
