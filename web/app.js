@@ -608,5 +608,5 @@ $("theme-toggle").addEventListener("click", () => {
   applyTheme(next);
 });
 
-async function restoreSession(){if(!refreshToken)return;try{await refreshSession();signedIn(true);try{await registerDevice();}catch{}await loadWorkspaces();}catch{clearSessionState();signedIn(false);}}
+async function restoreSession(){if(!refreshToken)return;try{await refreshSession();signedIn(true);try{await registerDevice();}catch{}await loadWorkspaces();}catch(error){signedIn(false);notify(error.message || "Could not restore your session. Check your connection and try again.",true);}}
 void restoreSession();
