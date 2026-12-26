@@ -22,10 +22,10 @@
         <select id="workspace-select" disabled><option>Sign in to begin</option></select>
       </div>
       <nav aria-label="Workspace sections">
-        <a href="#overview" class="active">Home</a>
-        <a href="#decisions">Memory</a>
-        <a href="#candidates">Review</a>
-        <a href="#connections">Connect</a>
+        <a href="#overview" class="active"><span class="nav-icon">⌂</span><span>Home</span></a>
+        <a href="#decisions"><span class="nav-icon">◫</span><span>Memory</span></a>
+        <a href="#candidates"><span class="nav-icon">✓</span><span>Review</span></a>
+        <a href="#connections"><span class="nav-icon">↗</span><span>Connect</span></a>
       </nav>
       <div class="sidebar-bottom">
         <span class="privacy-dot"></span><span>Nothing is captured automatically.</span>
@@ -82,7 +82,15 @@
   <div class="flow-page-note"><span class="flow-note-dot"></span><span>No passive monitoring. No unapproved source sync.</span></div>
 </section>
 
-<section id="overview" class="overview-grid">
+<section id="home-start" class="home-start" aria-label="Getting started">
+          <div class="home-start-copy"><p class="eyebrow">A SIMPLE WORKFLOW</p><h2>Keep your project moving.</h2><p>Bring in context, review what matters, then hand a clean brief to your next AI assistant.</p></div>
+          <div class="home-actions">
+            <a class="home-action" href="#connections"><span class="home-action-number">01</span><span><strong>Bring in context</strong><small>Share a chat or import a public link</small></span><span class="home-action-arrow">↗</span></a>
+            <a class="home-action" href="#review"><span class="home-action-number">02</span><span><strong>Review suggestions</strong><small>Choose what becomes project memory</small></span><span class="home-action-arrow">↗</span></a>
+            <a class="home-action" href="#memory"><span class="home-action-number">03</span><span><strong>Build a handoff</strong><small>Carry the latest context to another assistant</small></span><span class="home-action-arrow">↗</span></a>
+          </div>
+        </section>
+        <section id="overview" class="overview-grid">
           <div class="welcome-card"><div><p class="eyebrow">ACTIVE WORKSPACE</p><h2 id="workspace-name">—</h2><p id="workspace-goal" class="muted">Your project goal will appear here.</p></div><div class="version" id="state-version">STATE V—</div></div>
           <div class="stat-card"><span>Confirmed decisions</span><strong id="stat-confirmed">0</strong><small>Authoritative project choices</small></div>
           <div class="stat-card"><span>Awaiting review</span><strong id="stat-proposed">0</strong><small>Suggestions, not approvals</small></div>
@@ -90,11 +98,14 @@
           <div class="stat-card"><span>Drift alerts</span><strong id="stat-drift">0</strong><small>Potential conflicts to review</small></div>
         </section>
 
-        <section id="workspace-map-panel" class="panel section-panel" aria-labelledby="workspace-map-title">
-          <div class="section-head"><div><p class="eyebrow">LIVE PROJECT STRUCTURE</p><h2 id="workspace-map-title">Context map</h2></div><button id="refresh-workspace-map" class="quiet" type="button">Refresh map ↻</button></div>
-          <div id="workspace-map" class="workspace-map" aria-live="polite"><p class="muted">Choose a workspace to see its live project records.</p></div>
-          <p class="map-footnote">Lines show records belonging to this workspace. Individual record relationships are shown only when the data model explicitly defines them.</p>
-        </section>
+        <details id="workspace-map-panel" class="panel section-panel secondary-disclosure">
+          <summary><span><strong>Explore the context map</strong><small>See how saved project records fit together.</small></span><span class="disclosure-chevron">⌄</span></summary>
+          <div class="disclosure-content">
+            <div class="section-head"><div><p class="eyebrow">LIVE PROJECT STRUCTURE</p><h2 id="workspace-map-title">Context map</h2></div><button id="refresh-workspace-map" class="quiet" type="button">Refresh map ↻</button></div>
+            <div id="workspace-map" class="workspace-map" aria-live="polite"><p class="muted">Choose a workspace to see its live project records.</p></div>
+            <p class="map-footnote">Lines show records belonging to this workspace. Individual record relationships are shown only when the data model explicitly defines them.</p>
+          </div>
+        </details>
 
         <section id="attention-panel" class="panel attention-panel section-panel" aria-labelledby="attention-title">
           <div class="section-head"><div><p class="eyebrow">YOUR NEXT MOVES</p><h2 id="attention-title">Needs your attention</h2></div><span id="attention-count" class="attention-count">0 items</span></div>
@@ -159,8 +170,7 @@
         <section id="connections" class="panel section-panel">
           <div class="section-head"><div><p class="eyebrow">SOURCE ACCESS, ON YOUR TERMS</p><h2>Connections</h2></div><button id="refresh-connections" class="quiet" type="button">Refresh</button></div>
           <p class="muted">Continuum only receives content through capture methods you choose. Background sync is limited to items you explicitly approve; there is no cross-app screen, keyboard, notification or clipboard monitoring.</p>
-          <section class="manual-capture panel" aria-labelledby="manual-capture-title"><div class="section-head"><div><p class="eyebrow">EXPLICIT MANUAL IMPORT</p><h3 id="manual-capture-title">Capture selected context</h3></div></div><p class="muted">Paste only the excerpt you want Continuum to process. When extraction is configured, the selected text is sent to Gemini for analysis. Continuum stores a content hash and structured suggestions, not the raw excerpt. Do not include passwords, access keys or private personal information.</p><form id="manual-capture-form" class="compact-form"><label>Source assistant<select id="manual-capture-source"><option value="chatgpt">ChatGPT</option><option value="claude">Claude</option><option value="gemini">Gemini</option><option value="user">My own notes</option><option value="other">Other</option></select></label><label>Selected text<textarea id="manual-capture-content" rows="7" maxlength="100000" required placeholder="Paste only the context you want to submit…"></textarea></label><label class="consent-row"><input id="manual-capture-consent" type="checkbox" required><span>I reviewed this excerpt and explicitly approve sending it to Continuum for extraction.</span></label><button class="primary" type="submit">Send selected text for review</button></form></section>
-          <section class="manual-capture panel" aria-labelledby="shared-link-title"><div class="section-head"><div><p class="eyebrow">PUBLIC SHARE IMPORT</p><h3 id="shared-link-title">Import a shared conversation link</h3></div></div><p class="muted">Paste a public ChatGPT, Claude or Gemini share link. Continuum will attempt to read the publicly shared page and show you a preview. Private, expired or unsupported links cannot be accessed. Nothing is processed until you approve the preview.</p><form id="shared-link-form" class="compact-form"><label>Public conversation URL<input id="shared-link-url" type="url" maxlength="2048" required placeholder="https://chatgpt.com/share/…"></label><button id="shared-link-preview-button" class="secondary" type="submit">Read link and preview</button></form><div id="shared-link-preview" hidden><p id="shared-link-meta" class="muted"></p><label>Conversation preview<textarea id="shared-link-content" rows="8" readonly></textarea></label><label class="consent-row"><input id="shared-link-consent" type="checkbox"><span>I reviewed this preview and approve sending its contents to Continuum for extraction.</span></label><button id="shared-link-import-button" class="primary" type="button" disabled>Approve and import conversation</button></div></section>
+          <section class="manual-capture panel" aria-labelledby="shared-link-title"><div class="section-head"><div><p class="eyebrow">PUBLIC SHARE IMPORT</p><h3 id="shared-link-title">Import a shared conversation link</h3></div></div><p class="muted">Paste a public ChatGPT, Claude or Gemini share link. Continuum will attempt to read the publicly shared page and show you a preview. Private, expired or unsupported links cannot be accessed. Nothing is processed until you approve the preview.</p><form id="shared-link-form" class="compact-form"><label>Public conversation URL<input id="shared-link-url" type="url" maxlength="2048" required placeholder="https://chatgpt.com/share/…"></label><button id="shared-link-preview-button" class="secondary" type="submit">Read link and preview</button></form><div id="shared-link-preview" hidden><p id="shared-link-meta" class="muted"></p><label>Conversation preview<textarea id="shared-link-content" rows="8" readonly></textarea></label><label class="consent-row"><input id="shared-link-consent" type="checkbox"><span>I reviewed this preview and approve sending its contents to Continuum for extraction.</span></label><button id="shared-link-import-button" class="primary" type="button" disabled>Approve and import conversation</button></div></section><details class="capture-secondary"><summary>Paste conversation text instead <span>Use this if a public link cannot be read</span></summary><section class="manual-capture panel" aria-labelledby="manual-capture-title"><div class="section-head"><div><p class="eyebrow">EXPLICIT MANUAL IMPORT</p><h3 id="manual-capture-title">Capture selected context</h3></div></div><p class="muted">Paste only the excerpt you want Continuum to process. When extraction is configured, the selected text is sent to Gemini for analysis. Continuum stores a content hash and structured suggestions, not the raw excerpt. Do not include passwords, access keys or private personal information.</p><form id="manual-capture-form" class="compact-form"><label>Source assistant<select id="manual-capture-source"><option value="chatgpt">ChatGPT</option><option value="claude">Claude</option><option value="gemini">Gemini</option><option value="user">My own notes</option><option value="other">Other</option></select></label><label>Selected text<textarea id="manual-capture-content" rows="7" maxlength="100000" required placeholder="Paste only the context you want to submit…"></textarea></label><label class="consent-row"><input id="manual-capture-consent" type="checkbox" required><span>I reviewed this excerpt and explicitly approve sending it to Continuum for extraction.</span></label><button class="primary" type="submit">Send selected text for review</button></form></section></details>
           <div id="connection-methods" class="connection-grid" aria-live="polite"></div>
           <section class="connection-details" aria-labelledby="approved-sources-title"><div class="section-head"><div><p class="eyebrow">USER-APPROVED CONTENT</p><h3 id="approved-sources-title">Sources and sync</h3></div></div><p class="muted">Choose individual Google Drive files or public GitHub repositories. Only selected sources are read. Raw content is processed for extraction and is not retained.</p><div id="approved-sources" class="record-list"></div></section>
           <section class="connection-details">
