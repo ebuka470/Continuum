@@ -11,7 +11,15 @@ const schema = z.object({
   SUPABASE_PUBLISHABLE_KEY: z.string().min(1),
   GEMINI_API_KEY: z.string().optional().default(''),
   GEMINI_MODEL: z.string().default('gemini-2.5-flash'),
-  IDEMPOTENCY_SECRET: z.string().min(32).default('development-only-change-this-secret-000000')
+  IDEMPOTENCY_SECRET: z.string().min(32).default('development-only-change-this-secret-000000'),
+  APP_BASE_URL: z.string().url().default('https://continuum-ebuka-chukwukas-projects.vercel.app'),
+  API_PUBLIC_URL: z.string().url().default('https://continuum-core.onrender.com'),
+  GOOGLE_OAUTH_CLIENT_ID: z.string().optional().default(''),
+  GOOGLE_OAUTH_CLIENT_SECRET: z.string().optional().default(''),
+  GITHUB_OAUTH_CLIENT_ID: z.string().optional().default(''),
+  GITHUB_OAUTH_CLIENT_SECRET: z.string().optional().default(''),
+  MICROSOFT_OAUTH_CLIENT_ID: z.string().optional().default(''),
+  MICROSOFT_OAUTH_CLIENT_SECRET: z.string().optional().default('')
 });
 
 const parsed = schema.safeParse(process.env);
