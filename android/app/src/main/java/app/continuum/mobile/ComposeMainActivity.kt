@@ -697,6 +697,7 @@ private fun ContinuumRoot(
         if (isHttpLinkOnly(state.captureText)) {
           StatusPill("LINK ONLY", Semantic.Pending)
           Text("Continuum will try to read this public ChatGPT, Claude or Gemini share page. Private, expired or unsupported links cannot be accessed. Review the returned conversation before approving import.", style = MaterialTheme.typography.bodyMedium)
+          if (state.status.isNotBlank()) StatusMessage(state.status)
         } else {
           Text("Review the content below. Only this text will be sent to Continuum for extraction; nothing is uploaded until you approve.", style = MaterialTheme.typography.bodyMedium)
           Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(12.dp)) {
@@ -1103,6 +1104,19 @@ private fun HomeScreen(
       FlowPageHeader("PROJECT CONTINUITY  ·  STATE V${state.state.optJSONObject("workspace")?.optInt("state_version", 0) ?: 0}", "Keep the thread.", "A clear view of what is known, what needs attention, and what comes next.", "Workspace overview")
     }
     item {
+      Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+        CompactMetricCard("DECISIONS", decisions.toString(), Semantic.Confirmed, Modifier.weight(1f)) {
+          onState(state.copy(destination = Destination.MEMORY, memoryTab = 1))
+        }
+        CompactMetricCard("CONSTRAINTS", constraints.toString(), Semantic.Constraint, Modifier.weight(1f)) {
+          onState(state.copy(destination = Destination.MEMORY, memoryTab = 2))
+        }
+        CompactMetricCard("OPEN QUESTIONS", questions.toString(), Semantic.Neutral, Modifier.weight(1f)) {
+          onState(state.copy(destination = Destination.MEMORY, memoryTab = 4))
+        }
+      }
+    }
+    item {
       FlowCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
           Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -1113,35 +1127,18 @@ private fun HomeScreen(
           Icon(Icons.AutoMirrored.Outlined.Send, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(26.dp))
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          FilledTonalButton(onClick = { if (state.handoffPreview.isBlank()) { onState(state.copy(taskText = "Continue the current project using its confirmed context.")); onGeneratePack() } else onCopyPack() }, enabled = !state.busy, modifier = Modifier.weight(1f)) { Icon(Icons.Outlined.ContentCopy, null); Spacer(Modifier.width(6.dp)); Text(if (state.handoffPreview.isBlank()) "Prepare Context Pack" else "Copy Context Pack") }
+          Button(
+            onClick = { if (state.handoffPreview.isBlank()) { onState(state.copy(taskText = "Continue the current project using its confirmed context.")); onGeneratePack() } else onCopyPack() },
+            enabled = !state.busy,
+            modifier = Modifier.weight(1f),
+            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2563EB), contentColor = Color.White)
+          ) { Icon(Icons.Outlined.ContentCopy, null); Spacer(Modifier.width(6.dp)); Text(if (state.handoffPreview.isBlank()) "Prepare Context Pack" else "Copy Context Pack") }
           OutlinedButton(onClick = {
             if (state.handoffPreview.isNotBlank()) {
               val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, state.handoffPreview)
               context.startActivity(Intent.createChooser(send, "Share context pack"))
             }
           }, enabled = state.handoffPreview.isNotBlank()) { Text("Share") }
-        }
-      }
-    }
-    item {
-      BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val compactWidth = maxWidth < 350.dp
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-          if (compactWidth) {
-            MetricCard("DECISIONS", decisions.toString(), "Established & proposed", Modifier.fillMaxWidth(), Semantic.Confirmed) { onState(state.copy(destination = Destination.MEMORY, memoryTab = 1)) }
-            MetricCard("CONSTRAINTS", constraints.toString(), "Non-negotiables", Modifier.fillMaxWidth(), Semantic.Constraint) { onState(state.copy(destination = Destination.MEMORY, memoryTab = 2)) }
-            MetricCard("OPEN QUESTIONS", questions.toString(), "Still unresolved", Modifier.fillMaxWidth(), Semantic.Neutral) { onState(state.copy(destination = Destination.MEMORY, memoryTab = 4)) }
-            MetricCard("DRIFT ALERTS", alerts.toString(), "Needs inspection", Modifier.fillMaxWidth(), if (alerts > 0) Semantic.Drift else Semantic.Neutral) { onState(state.copy(destination = Destination.REVIEW)) }
-          } else {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-              MetricCard("DECISIONS", decisions.toString(), "Established & proposed", Modifier.weight(1f), Semantic.Confirmed) { onState(state.copy(destination = Destination.MEMORY, memoryTab = 1)) }
-              MetricCard("CONSTRAINTS", constraints.toString(), "Non-negotiables", Modifier.weight(1f), Semantic.Constraint) { onState(state.copy(destination = Destination.MEMORY, memoryTab = 2)) }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-              MetricCard("OPEN QUESTIONS", questions.toString(), "Still unresolved", Modifier.weight(1f), Semantic.Neutral) { onState(state.copy(destination = Destination.MEMORY, memoryTab = 4)) }
-              MetricCard("DRIFT ALERTS", alerts.toString(), "Needs inspection", Modifier.weight(1f), if (alerts > 0) Semantic.Drift else Semantic.Neutral) { onState(state.copy(destination = Destination.REVIEW)) }
-            }
-          }
         }
       }
     }
@@ -1525,6 +1522,30 @@ private fun ConnectionRow(title: String, state: String, detail: String, icon: an
       }
     }
     Text(detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+  }
+}
+
+@Composable
+private fun CompactMetricCard(label: String, value: String, semantic: Semantic, modifier: Modifier = Modifier, onClick: () -> Unit) {
+  Surface(
+    modifier = modifier.clickable(onClick = onClick),
+    shape = RoundedCornerShape(13.dp),
+    color = MaterialTheme.colorScheme.surface,
+    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    shadowElevation = 1.dp
+  ) {
+    Column(
+      Modifier.fillMaxWidth().padding(horizontal = 9.dp, vertical = 10.dp),
+      verticalArrangement = Arrangement.spacedBy(3.dp)
+    ) {
+      Text(label, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, letterSpacing = 0.35.sp),
+        color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis)
+      Text(value, style = MaterialTheme.typography.headlineSmall, color = when (semantic) {
+        Semantic.Confirmed -> MaterialTheme.colorScheme.secondary
+        Semantic.Constraint -> MaterialTheme.colorScheme.primary
+        else -> MaterialTheme.colorScheme.onSurface
+      })
+    }
   }
 }
 
