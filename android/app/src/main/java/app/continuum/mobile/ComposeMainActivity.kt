@@ -1039,7 +1039,7 @@ private fun HomeScreen(
           if (alerts > 0) StatusPill("CHECK", Semantic.Drift)
         }
         Text("Review suggestions before they become part of confirmed project memory.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        OutlinedButton(onClick = { onState(state.copy(destination = Destination.REVIEW)); onLoadCandidates() }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Outlined.FactCheck, null); Spacer(Modifier.width(8.dp)); Text("Review project state") }
+        OutlinedButton(onClick = { onState(state.copy(destination = Destination.REVIEW)) }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Outlined.FactCheck, null); Spacer(Modifier.width(8.dp)); Text("Review project state") }
       } else {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceVariant).padding(14.dp)) {
           Icon(Icons.Outlined.CheckCircle, null, tint = MaterialTheme.colorScheme.secondary)
