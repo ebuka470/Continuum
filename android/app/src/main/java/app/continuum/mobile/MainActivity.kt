@@ -77,14 +77,11 @@ class MainActivity : Activity() {
   }
 
   private fun buildUi() {
-    val shell = LinearLayout(this).apply {
-      orientation = LinearLayout.VERTICAL
-      setBackgroundColor(0xFFF4F1EB.toInt())
-    }
-    val scroll = ScrollView(this)
+    val shell = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(0xFFF4F1EB.toInt()) }
+    val scroll = ScrollView(this).apply { overScrollMode = View.OVER_SCROLL_NEVER; clipToPadding = false }
     root = LinearLayout(this).apply {
       orientation = LinearLayout.VERTICAL
-      setPadding(24, 24, 24, 20)
+      setPadding(22, 22, 22, 28)
       setBackgroundColor(0xFFF4F1EB.toInt())
     }
     scroll.addView(root)
@@ -92,26 +89,57 @@ class MainActivity : Activity() {
     navBar = LinearLayout(this).apply {
       orientation = LinearLayout.HORIZONTAL
       visibility = android.view.View.GONE
-      setPadding(10, 8, 10, 8)
-      background = rounded(0xFFFFFFFF.toInt(), 18)
+      setPadding(8, 8, 8, 8)
+      background = rounded(0xFFFFFEFB.toInt(), 22)
+      elevation = 8f
     }
-    homeTab = navTab("Home") { showSection("home") }
-    captureTab = navTab("Capture") { showSection("capture") }
-    handoffTab = navTab("Handoff") { showSection("handoff") }
-    connectionsTab = navTab("Connect") { showSection("connections") }
-    navBar.addView(homeTab, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-    navBar.addView(captureTab, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-    navBar.addView(handoffTab, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-    navBar.addView(connectionsTab, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-    shell.addView(navBar, matchWidth())
+    homeTab = navTab("⌂", "Home") { showSection("home") }
+    captureTab = navTab("＋", "Capture") { showSection("capture") }
+    handoffTab = navTab("↗", "Handoff") { showSection("handoff") }
+    connectionsTab = navTab("⌘", "Connect") { showSection("connections") }
+    listOf(homeTab, captureTab, handoffTab, connectionsTab).forEach {
+      navBar.addView(it, LinearLayout.LayoutParams(0, 58, 1f))
+    }
+    val navWrap = LinearLayout(this).apply {
+      setPadding(16, 8, 16, 12)
+      setBackgroundColor(0xFFF4F1EB.toInt())
+      addView(navBar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+    }
+    shell.addView(navWrap)
     setContentView(shell)
 
-    text("Continuum", 32f, true).apply { typeface = Typeface.create("serif", Typeface.NORMAL) }
-    text("Your thinking, carried across devices.", 14f)
-    status = text("Sign in to your workspace. Shared text stays on this screen until you choose to save it.", 13f)
-    status.setPadding(16, 14, 16, 14)
-    status.background = rounded(0xFFEEE9E0.toInt(), 16)
-    status.setTextColor(0xFF282722.toInt())
+    val brandRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL }
+    brandRow.addView(TextView(this).apply {
+      text = "continuum"
+      textSize = 27f
+      letterSpacing = -0.04f
+      typeface = Typeface.create("serif", Typeface.NORMAL)
+      setTextColor(0xFF282722.toInt())
+    }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+    brandRow.addView(TextView(this).apply {
+      text = "◐"
+      textSize = 20f
+      gravity = android.view.Gravity.CENTER
+      setTextColor(0xFF282722.toInt())
+      background = rounded(0xFFFFFEFB.toInt(), 16)
+      setPadding(13, 8, 13, 8)
+      contentDescription = "Toggle theme"
+      setOnClickListener {
+        val prefs = getSharedPreferences("continuum", Context.MODE_PRIVATE)
+        prefs.edit().putBoolean("dark_mode", !prefs.getBoolean("dark_mode", false)).apply()
+        setStatus("Theme preference saved. Dark theme support is coming in the next visual pass.")
+      }
+    })
+    root.addView(brandRow, matchWidth())
+    text("A little more continuity.", 14f)
+    status = TextView(this).apply {
+      textSize = 12.5f
+      setTextColor(0xFF282722.toInt())
+      setPadding(15, 13, 15, 13)
+      background = rounded(0xFFEEE9E0.toInt(), 16)
+    }
+    root.addView(status, matchWidth())
+    setStatus("Sign in to your workspace. Shared text stays here until you choose to save it.")
 
     email = edit("Email address")
     root.addView(email, matchWidth())
@@ -119,78 +147,116 @@ class MainActivity : Activity() {
     root.addView(password, matchWidth())
     button("Sign in", ::signIn)
 
-    signedInPanel = LinearLayout(this).apply {
-      orientation = LinearLayout.VERTICAL
-      visibility = android.view.View.GONE
-      setPadding(18, 18, 18, 18)
-      background = rounded(0xFFFFFFFF.toInt(), 20)
-    }
+    signedInPanel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = android.view.View.GONE }
     root.addView(signedInPanel, matchWidth())
-    signedInPanel.addView(label("Workspace"))
-    workspacePicker = Spinner(this)
-    signedInPanel.addView(workspacePicker, matchWidth())
+    val workspaceCard = card()
+    workspaceCard.addView(label("CURRENT WORKSPACE"))
+    workspacePicker = Spinner(this).apply { background = rounded(0xFFF8F6F1.toInt(), 12); setPadding(10, 8, 10, 8) }
+    workspaceCard.addView(workspacePicker, matchWidth())
+    signedInPanel.addView(workspaceCard, matchWidth())
 
     homeSection = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-    homeSection.addView(label("Your workspace"))
-    homeSection.addView(TextView(this).apply {
-      text = "Review suggestions and keep important decisions in view."
-      textSize = 14f
-      setTextColor(0xFF5D5A52.toInt())
-      setPadding(0, 4, 0, 14)
+    addSectionHeading(homeSection, "Your workspace", "Keep important decisions and next steps in view.")
+    val hero = card()
+    hero.addView(label("YOUR CONTINUITY SPACE"))
+    hero.addView(TextView(this).apply {
+      text = "Your thinking, carried forward."
+      textSize = 23f
+      typeface = Typeface.create("serif", Typeface.NORMAL)
+      setTextColor(0xFF282722.toInt())
+      setPadding(0, 6, 0, 8)
     })
-    addButton(homeSection, "Review pending suggestions", ::loadCandidates)
+    hero.addView(bodyText("Review new suggestions before they become part of your shared project memory."))
+    addButton(hero, "Review pending suggestions", ::loadCandidates)
+    homeSection.addView(hero, cardParams())
+    val sync = card()
+    sync.addView(TextView(this).apply { text = "●  QUIET BACKGROUND SYNC"; textSize = 11f; setTextColor(0xFF647767.toInt()); setTypeface(null, Typeface.BOLD) })
+    sync.addView(bodyText("Only captures you explicitly approve are queued for background sync."))
+    homeSection.addView(sync, cardParams())
     addButton(homeSection, "Sign out", ::signOut)
+    signedInPanel.addView(homeSection, matchWidth())
 
     captureSection = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = android.view.View.GONE }
-    captureSection.addView(label("Capture context"))
-    captureSection.addView(TextView(this).apply {
-      text = "Share text from another app or paste it here. Nothing is uploaded until you review and approve it."
-      textSize = 13f
-      setTextColor(0xFF5D5A52.toInt())
-      setPadding(0, 4, 0, 12)
-    })
-    capture = edit("Text shared from another app or pasted here")
-    capture.minLines = 6
+    addSectionHeading(captureSection, "Capture context", "Bring a useful piece of a conversation into Continuum.")
+    val captureCard = card()
+    captureCard.addView(label("REVIEW BEFORE SAVING"))
+    captureCard.addView(serifText("Your context, on your terms."))
+    captureCard.addView(bodyText("Share text from another app or paste it below. Nothing is uploaded until you review and approve it."))
+    capture = edit("Paste or share the text you want to keep")
+    capture.minLines = 7
     capture.gravity = 48
-    captureSection.addView(capture, matchWidth())
-    addButton(captureSection, "Review and save capture", ::saveCapture)
+    captureCard.addView(capture, matchWidth())
+    addButton(captureCard, "Review and save capture", ::saveCapture)
+    captureSection.addView(captureCard, cardParams())
+    captureSection.addView(label("PRIVACY NOTE"))
+    captureSection.addView(bodyText("Avoid passwords, authentication codes and other secrets. Approved text is processed by the configured extraction provider to identify decision candidates."))
+    signedInPanel.addView(captureSection, matchWidth())
 
     handoffSection = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = android.view.View.GONE }
-    handoffSection.addView(label("Continue with an AI assistant"))
-    handoffSection.addView(TextView(this).apply {
-      text = "Build a focused handoff from your workspace, then review it before copying."
-      textSize = 13f
-      setTextColor(0xFF5D5A52.toInt())
-      setPadding(0, 4, 0, 12)
-    })
-    task = edit("Describe the task you want to continue")
+    addSectionHeading(handoffSection, "Pick up where you left off", "A focused brief for the next conversation.")
+    val handoffCard = card()
+    handoffCard.addView(label("NEW HANDOFF"))
+    handoffCard.addView(serifText("Give the next assistant the context that matters."))
+    handoffCard.addView(bodyText("Continuum assembles relevant decisions, constraints and open questions for review."))
+    task = edit("What are you working on next?")
     task.minLines = 4
     task.gravity = 48
-    handoffSection.addView(task, matchWidth())
+    handoffCard.addView(task, matchWidth())
+    handoffCard.addView(label("DESTINATION ASSISTANT"))
     target = Spinner(this)
     target.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, listOf("Any AI assistant", "ChatGPT", "Claude", "Gemini"))
-    handoffSection.addView(target, matchWidth())
-    addButton(handoffSection, "Generate context pack", ::generatePack)
-
-    signedInPanel.addView(homeSection, matchWidth())
-    signedInPanel.addView(captureSection, matchWidth())
+    target.background = rounded(0xFFF8F6F1.toInt(), 12)
+    handoffCard.addView(target, matchWidth())
+    addButton(handoffCard, "Generate context pack", ::generatePack)
+    handoffSection.addView(handoffCard, cardParams())
     signedInPanel.addView(handoffSection, matchWidth())
 
     connectionsSection = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = android.view.View.GONE }
-    connectionsSection.addView(label("Connections"))
-    connectionsSection.addView(TextView(this).apply {
-      text = "Capture methods stay under your control. Continuum does not monitor other apps or collect content while closed."
-      textSize = 13f
-      setTextColor(0xFF5D5A52.toInt())
-      setPadding(0, 4, 0, 12)
-    })
-    addConnectionInfo(connectionsSection, "Android Share", "Available", "Choose Share in another app and select Continuum. The text opens in Capture for review; it is not uploaded automatically.")
-    addConnectionInfo(connectionsSection, "Browser extension", "Separate install", "Use the extension's explicit text-selection capture. It does not read entire pages or monitor browsing.")
-    addConnectionInfo(connectionsSection, "Official provider APIs", "Not connected", "No external provider account is linked. Future connections will use documented APIs and permissions you approve.")
-    addConnectionInfo(connectionsSection, "Manual import", "Available", "Paste only the project context you want to review and submit.")
+    addSectionHeading(connectionsSection, "Connections", "Simple, deliberate ways to bring context in.")
+    addConnectionInfo(connectionsSection, "↗", "Android Share", "Available", "Share text to Continuum for review. It is not uploaded automatically.")
+    addConnectionInfo(connectionsSection, "▤", "Browser extension", "Separate install", "Use explicit text-selection capture. No whole-page or browsing monitoring.")
+    addConnectionInfo(connectionsSection, "⌘", "Official provider APIs", "Not connected", "No external provider account is linked. Future connections require approved permissions.")
+    addConnectionInfo(connectionsSection, "＋", "Manual import", "Available", "Paste only the project context you want to review and submit.")
+    connectionsSection.addView(label("YOUR PRIVACY STAYS IN THE FOREGROUND"))
+    connectionsSection.addView(bodyText("No keyboard, screen, notification or clipboard monitoring. Background sync only sends captures you have already approved."))
     signedInPanel.addView(connectionsSection, matchWidth())
+  }
 
-    text("Background sync is enabled for captures you explicitly approve. Continuum never reads other apps’ screens or keyboards.", 11f)
+  private fun card() = LinearLayout(this).apply {
+    orientation = LinearLayout.VERTICAL
+    setPadding(17, 16, 17, 16)
+    background = rounded(0xFFFFFEFB.toInt(), 22)
+  }
+
+  private fun cardParams() = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = 12 }
+
+  private fun addSectionHeading(parent: LinearLayout, title: String, subtitle: String) {
+    parent.addView(serifText(title, 27f), matchWidth())
+    parent.addView(bodyText(subtitle), matchWidth())
+  }
+
+  private fun serifText(value: String, size: Float = 21f) = TextView(this).apply {
+    text = value; textSize = size; typeface = Typeface.create("serif", Typeface.NORMAL)
+    setTextColor(0xFF282722.toInt()); setPadding(0, 8, 0, 7)
+  }
+
+  private fun bodyText(value: String) = TextView(this).apply {
+    text = value; textSize = 13f; setTextColor(0xFF706D64.toInt()); setPadding(0, 4, 0, 12)
+  }
+
+  private fun addConnectionInfo(parent: LinearLayout, glyph: String, title: String, state: String, detail: String) {
+    val item = card().apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.TOP }
+    item.addView(TextView(this).apply {
+      text = glyph; textSize = 20f; gravity = android.view.Gravity.CENTER
+      setTextColor(0xFF96533F.toInt()); background = rounded(0xFFF8F6F1.toInt(), 14)
+      setPadding(12, 10, 12, 10)
+    }, LinearLayout.LayoutParams(44, 44))
+    val copy = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(12, 0, 0, 0) }
+    copy.addView(TextView(this).apply { text = title; textSize = 14f; setTypeface(null, Typeface.BOLD); setTextColor(0xFF282722.toInt()) })
+    copy.addView(TextView(this).apply { text = state.uppercase(); textSize = 9.5f; setTextColor(0xFF647767.toInt()); setTypeface(null, Typeface.BOLD); setPadding(0, 3, 0, 4) })
+    copy.addView(bodyText(detail))
+    item.addView(copy, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+    parent.addView(item, cardParams())
   }
 
   private fun restoreSession() {
@@ -471,49 +537,40 @@ class MainActivity : Activity() {
     setStatus("Signed out. Saved credentials and pending captures were cleared from this device.")
   }
 
-  private fun navTab(title: String, action: () -> Unit) = TextView(this).apply {
-    text = title
-    textSize = 13f
+  private fun navTab(glyph: String, title: String, action: () -> Unit) = TextView(this).apply {
+    text = "$glyph\n$title"
+    textSize = 10.5f
     gravity = android.view.Gravity.CENTER
-    setPadding(8, 14, 8, 14)
-    setTextColor(0xFF5D5A52.toInt())
-    setOnClickListener { action() }
+    setPadding(4, 7, 4, 7)
+    setTextColor(0xFF706D64.toInt())
+    setOnClickListener {
+      animate().scaleX(0.97f).scaleY(0.97f).setDuration(80).withEndAction {
+        animate().scaleX(1f).scaleY(1f).setDuration(120).start()
+      }.start()
+      action()
+    }
+    contentDescription = title
   }
 
   private fun showSection(section: String) {
-    homeSection.visibility = if (section == "home") android.view.View.VISIBLE else android.view.View.GONE
-    captureSection.visibility = if (section == "capture") android.view.View.VISIBLE else android.view.View.GONE
-    handoffSection.visibility = if (section == "handoff") android.view.View.VISIBLE else android.view.View.GONE
-    connectionsSection.visibility = if (section == "connections") android.view.View.VISIBLE else android.view.View.GONE
-    homeTab.setTextColor(if (section == "home") 0xFF96533F.toInt() else 0xFF5D5A52.toInt())
-    captureTab.setTextColor(if (section == "capture") 0xFF96533F.toInt() else 0xFF5D5A52.toInt())
-    handoffTab.setTextColor(if (section == "handoff") 0xFF96533F.toInt() else 0xFF5D5A52.toInt())
-    connectionsTab.setTextColor(if (section == "connections") 0xFF96533F.toInt() else 0xFF5D5A52.toInt())
-    homeTab.setTypeface(null, if (section == "home") Typeface.BOLD else Typeface.NORMAL)
-    captureTab.setTypeface(null, if (section == "capture") Typeface.BOLD else Typeface.NORMAL)
-    handoffTab.setTypeface(null, if (section == "handoff") Typeface.BOLD else Typeface.NORMAL)
-    connectionsTab.setTypeface(null, if (section == "connections") Typeface.BOLD else Typeface.NORMAL)
-  }
-
-  private fun addConnectionInfo(parent: LinearLayout, title: String, state: String, detail: String) {
-    val card = LinearLayout(this).apply {
-      orientation = LinearLayout.VERTICAL
-      setPadding(14, 12, 14, 12)
-      background = rounded(0xFFF8F6F1.toInt(), 14)
+    val sections = listOf("home" to homeSection, "capture" to captureSection,
+      "handoff" to handoffSection, "connections" to connectionsSection)
+    sections.forEach { (name, view) ->
+      val visible = name == section
+      view.visibility = if (visible) android.view.View.VISIBLE else android.view.View.GONE
+      if (visible) {
+        view.alpha = 0f
+        view.translationY = 8f
+        view.animate().alpha(1f).translationY(0f).setDuration(220).start()
+      }
     }
-    card.addView(TextView(this).apply {
-      text = title + " · " + state
-      textSize = 14f
-      setTypeface(typeface, Typeface.BOLD)
-      setTextColor(0xFF96533F.toInt())
-    })
-    card.addView(TextView(this).apply {
-      text = detail
-      textSize = 12f
-      setTextColor(0xFF5D5A52.toInt())
-      setPadding(0, 5, 0, 0)
-    })
-    parent.addView(card, matchWidth())
+    listOf("home" to homeTab, "capture" to captureTab, "handoff" to handoffTab,
+      "connections" to connectionsTab).forEach { (name, tab) ->
+      val active = name == section
+      tab.setTextColor(if (active) 0xFF96533F.toInt() else 0xFF706D64.toInt())
+      tab.background = if (active) rounded(0xFFF8F6F1.toInt(), 16) else rounded(0xFFFFFEFB.toInt(), 16)
+      tab.setTypeface(null, if (active) Typeface.BOLD else Typeface.NORMAL)
+    }
   }
 
   private fun setStatus(message: String, error: Boolean = false) {
@@ -527,52 +584,46 @@ class MainActivity : Activity() {
   }
 
   private fun rounded(color: Int, radiusDp: Int): GradientDrawable =
-    GradientDrawable().apply {
-      setColor(color)
-      cornerRadius = radiusDp * resources.displayMetrics.density
-    }
+    GradientDrawable().apply { setColor(color); cornerRadius = radiusDp * resources.displayMetrics.density }
 
   private fun text(value: String, size: Float, bold: Boolean = false): TextView {
     return TextView(this).apply {
-      text = value
-      textSize = size
-      setTextColor(0xFF282722.toInt())
-      if (bold) setTypeface(typeface, Typeface.BOLD)
+      text = value; textSize = size; setTextColor(0xFF282722.toInt())
+      if (bold) typeface = Typeface.create("serif", Typeface.NORMAL)
       setPadding(0, 8, 0, 8)
       root.addView(this, matchWidth())
     }
   }
 
   private fun label(value: String) = TextView(this).apply {
-    text = value
-    textSize = 13f
-    setTypeface(typeface, Typeface.BOLD)
-    setTextColor(0xFF647767.toInt())
-    setPadding(0, 14, 0, 4)
+    text = value; textSize = 10.5f; letterSpacing = 0.1f
+    setTypeface(null, Typeface.BOLD); setTextColor(0xFF647767.toInt())
+    setPadding(0, 8, 0, 5)
   }
 
   private fun edit(hintText: String) = EditText(this).apply {
-    hint = hintText
-    textSize = 14f
-    setSingleLine(false)
-    setPadding(18, 12, 18, 12)
-    background = rounded(0xFFF8F6F1.toInt(), 12)
-    setTextColor(0xFF282722.toInt())
-    setHintTextColor(0xFF858176.toInt())
+    hint = hintText; textSize = 14f; setSingleLine(false)
+    setPadding(16, 13, 16, 13); background = rounded(0xFFF8F6F1.toInt(), 14)
+    setTextColor(0xFF282722.toInt()); setHintTextColor(0xFF858176.toInt())
+    minHeight = 50
   }
 
   private fun button(title: String, action: () -> Unit) = addButton(root, title, action)
 
   private fun addButton(parent: LinearLayout, title: String, action: () -> Unit) {
-    parent.addView(Button(this).apply {
-      text = title
-      isAllCaps = false
-      textSize = 14f
-      setTextColor(0xFFFFFFFF.toInt())
-      backgroundTintList = ColorStateList.valueOf(0xFF96533F.toInt())
-      minHeight = 48
-      setOnClickListener { action() }
-    }, matchWidth())
+    parent.addView(TextView(this).apply {
+      text = "$title     →"; textSize = 14f; gravity = android.view.Gravity.CENTER
+      typeface = Typeface.create(typeface, Typeface.BOLD); setTextColor(0xFFFFFCF7.toInt())
+      setPadding(16, 15, 16, 15); minHeight = 52
+      background = rounded(0xFF96533F.toInt(), 16)
+      isClickable = true; isFocusable = true
+      setOnClickListener {
+        animate().scaleX(0.98f).scaleY(0.98f).setDuration(80).withEndAction {
+          animate().scaleX(1f).scaleY(1f).setDuration(120).start()
+        }.start()
+        action()
+      }
+    }, matchWidth().apply { bottomMargin = 10; topMargin = 6 })
   }
 
   private fun matchWidth() = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
