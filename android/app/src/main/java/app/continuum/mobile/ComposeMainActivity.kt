@@ -5,6 +5,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.util.Base64
 import android.view.HapticFeedbackConstants
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
@@ -304,6 +305,10 @@ class ComposeMainActivity : ComponentActivity() {
   private fun restoreSession(saved: String) = launchWork {
     val session = withContext(Dispatchers.IO) { api.refresh(saved) }
     accessToken = session.optString("access_token")
+    val restoredEmail = session.optJSONObject("user")?.optString("email").orEmpty().ifBlank {
+      runCatching { JSONObject(String(Base64.decode(accessToken!!.split(".")[1], Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING))).optString("email") }.getOrDefault("")
+    }
+    ui = ui.copy(email = restoredEmail)
     refreshToken = session.optString("refresh_token").ifBlank { saved }
     vault.updateRefreshToken(refreshToken!!)
     withContext(Dispatchers.IO) {
@@ -973,6 +978,7 @@ private fun MainWorkspaceScreen(
           }
         }
       },
+      modifier = Modifier.height(if (compactHeight) 56.dp else 64.dp),
       colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
     )
     val refreshState = rememberPullRefreshState(
@@ -1278,9 +1284,10 @@ private fun ReviewScreen(state: UiState, onReview: (RecordItem) -> Unit, onReloa
       confirmButton = { TextButton(onClick = { compareAlert = null }) { Text("Close") } }
     )
   }
+  val compact = LocalCompactHeight.current
   LazyColumn(
-    Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 16.dp),
-    verticalArrangement = Arrangement.spacedBy(12.dp)
+    Modifier.fillMaxSize().padding(horizontal = if (compact) 14.dp else 20.dp, vertical = if (compact) 10.dp else 16.dp),
+    verticalArrangement = Arrangement.spacedBy(if (compact) 9.dp else 12.dp)
   ) {
     item {
       FlowPageHeader("HUMAN-IN-THE-LOOP", "Your review queue.", "Suggestions and possible conflicts stay separate until you decide what belongs in project memory.", "Nothing is confirmed by an AI suggestion alone.")
